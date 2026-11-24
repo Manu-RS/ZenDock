@@ -1,0 +1,17 @@
+# Stub di MicroPython (scaricati localmente)
+typings/
+
+# File temporanei di Python
+__pycache__/
+*.py[cod]
+
+# Impostazioni locali di VS Code (rimuovi questa riga se vuoi condividerle)
+.vscode/
+
+# File di sistema
+.DS_Store
+Thumbs.db
+
+# Altro
+.venv/
+.idea/

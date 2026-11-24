@@ -62,7 +62,7 @@ def leggi_sensori():
     global luminosita, soglia
 
     luminosita = fotoresistore.read_raw(samples=3)
-    soglia = Potentiometer.read_range(SOGLIA_MIN, SOGLIA_MAX, samples=3)
+    soglia = potenziometro.read_range(SOGLIA_MIN, SOGLIA_MAX)
 
 
 # Regola l'intensità del LED in modalità automatica o manuale
