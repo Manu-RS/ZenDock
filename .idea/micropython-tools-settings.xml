@@ -2,8 +2,9 @@
 <project version="4">
   <component name="MicroPythonTools">
     <option name="activeWebReplPresetId" value="7284edc7-7df6-4ffe-ad6b-68a97bcc405d" />
+    <option name="areStubsEnabled" value="false" />
     <option name="pluginEnabled" value="true" />
-    <option name="portName" />
+    <option name="portName" value="COM5" />
     <option name="webReplPresets">
       <map>
         <entry key="7284edc7-7df6-4ffe-ad6b-68a97bcc405d" value="{&quot;id&quot;:&quot;7284edc7-7df6-4ffe-ad6b-68a97bcc405d&quot;,&quot;name&quot;:&quot;Default&quot;}" />

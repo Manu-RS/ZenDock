@@ -5,24 +5,22 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="007fe304-ae7d-4d85-ae77-bed5b29c05f5" name="Changes" comment="setup project">
-      <change afterPath="$PROJECT_DIR$/modules/__init__.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/sensors/Potentiometer.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/sensors/__init__.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/modules/sportello.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/ZenDock.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/ZenDock.iml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/micropython-tools-settings.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/micropython-tools-settings.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/misc.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/_Laboratory/Lab1.py" beforeDir="false" afterPath="$PROJECT_DIR$/_Laboratory/Lab1.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/modules/Clock.py" beforeDir="false" afterPath="$PROJECT_DIR$/modules/Clock.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/sensors/Buzzer.py" beforeDir="false" afterPath="$PROJECT_DIR$/sensors/Buzzer.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/sensors/LDR.py" beforeDir="false" afterPath="$PROJECT_DIR$/sensors/Ldr.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/sensors/Led.py" beforeDir="false" afterPath="$PROJECT_DIR$/sensors/Led.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/sensors/Potenziometro.py" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/sensors/Servo.py" beforeDir="false" afterPath="$PROJECT_DIR$/sensors/Servo.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/sensors/StepMotor.py" beforeDir="false" afterPath="$PROJECT_DIR$/sensors/StepMotor.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/modules/Clock.py" beforeDir="false" afterPath="$PROJECT_DIR$/modules/clock.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/modules/__init__.py" beforeDir="false" afterPath="$PROJECT_DIR$/modules/__init__.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="EmbeddingIndexingInfo">
+    <option name="cachedIndexableFilesCount" value="20" />
   </component>
   <component name="FileTemplateManagerImpl">
     <option name="RECENT_TEMPLATES">
@@ -34,20 +32,86 @@
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
-  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
-  "lastFilter": {
-    "state": "OPEN",
-    "assignee": "Manu-RS"
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;Manu-RS&quot;
   }
-}]]></component>
-  <component name="GithubPullRequestsUISettings"><![CDATA[{
-  "selectedUrlAndAccountId": {
-    "url": "https://github.com/Manu-RS/ZenDock.git",
-    "accountId": "310c1a0a-5983-4d82-b08e-0165ca4a4fa7"
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/Manu-RS/ZenDock.git&quot;,
+    &quot;accountId&quot;: &quot;720dda2b-0eb4-4857-a732-0dfa2677c92f&quot;
   }
-}]]></component>
+}</component>
   <component name="HighlightingSettingsPerFile">
     <setting file="file://$PROJECT_DIR$/sensors/Buzzer.py" root0="FORCE_HIGHLIGHTING" />
+  </component>
+  <component name="McpProjectServerCommands">
+    <commands />
+    <urls />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="4.853564923471795E-220" />
+      <entry key="MS500" value="1.809793074044464E-44" />
+      <entry key="S2" value="1.9239693274697088E-11" />
+      <entry key="S5" value="8.920352652162832E-5" />
+      <entry key="S10" value="0.01695740931576241" />
+      <entry key="S30" value="0.6292771501066138" />
+      <entry key="S60" value="1.6577239177788043" />
+      <entry key="M2" value="2.9144261280043082" />
+      <entry key="M5" value="4.3758116781187555" />
+      <entry key="M10" value="5.097566985230058" />
+      <entry key="M15" value="5.375764555875685" />
+      <entry key="M30" value="5.675857628630994" />
+      <entry key="H1" value="5.834779291650004" />
+      <entry key="H2" value="5.916583534772584" />
+      <entry key="H4" value="5.958087845667347" />
+      <entry key="D1" value="5.99298611279484" />
+      <entry key="W1" value="5.99899731476583" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0" />
+      <entry key="S2" value="1.0000000018357287" />
+      <entry key="S5" value="1.0003202752643587" />
+      <entry key="S10" value="1.017896260850621" />
+      <entry key="S30" value="1.264486239611743" />
+      <entry key="S60" value="1.5654448524053506" />
+      <entry key="M2" value="1.9475416135889112" />
+      <entry key="M5" value="2.432310754272348" />
+      <entry key="M10" value="2.6820146368483355" />
+      <entry key="M15" value="2.7794652018478954" />
+      <entry key="M30" value="2.8851911403381543" />
+      <entry key="H1" value="2.941406637253026" />
+      <entry key="H2" value="2.970399103815436" />
+      <entry key="H4" value="2.985122607000169" />
+      <entry key="D1" value="2.9975096711882783" />
+      <entry key="W1" value="2.9996439741461147" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.01089643489336254" />
+      <entry key="MS500" value="0.4050017368160229" />
+      <entry key="S2" value="0.7977452411399165" />
+      <entry key="S5" value="0.9139430333942692" />
+      <entry key="S10" value="0.9891449112077838" />
+      <entry key="S30" value="1.869280562262776" />
+      <entry key="S60" value="3.204574401621207" />
+      <entry key="M2" value="4.84838505406693" />
+      <entry key="M5" value="6.800430995688662" />
+      <entry key="M10" value="7.775142547383886" />
+      <entry key="M15" value="8.152114875018725" />
+      <entry key="M30" value="8.559406656461054" />
+      <entry key="H1" value="8.775342298626994" />
+      <entry key="H2" value="8.886554994000658" />
+      <entry key="H4" value="8.942995149102837" />
+      <entry key="D1" value="8.990459692262597" />
+      <entry key="W1" value="8.998636127835967" />
+    </decayedShown>
+  </component>
+  <component name="ProblemsViewState">
+    <option name="selectedTabId" value="CurrentFile" />
   </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 4
@@ -57,32 +121,39 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "ASKED_SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "Python.Buzzer.executor": "Run",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "git-widget-placeholder": "main",
-    "last_opened_file_path": "C:/Users/manue/Documents/GitHub/ZenDock/_Laboratory",
-    "settings.editor.selected.configurable": "dev.micropythontools.configurable"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ASKED_SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;Python.Buzzer.executor&quot;: &quot;Run&quot;,
+    &quot;Python.Clock.executor&quot;: &quot;Run&quot;,
+    &quot;RunOnceActivity.MCP Project settings loaded&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;C:/Users/manue/PycharmProjects/ZenDock/modules&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.pluginManager&quot;
   }
-}]]></component>
+}</component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
+      <recent name="C:\Users\manue\PycharmProjects\ZenDock\modules" />
+      <recent name="C:\Users\manue\PycharmProjects\ZenDock" />
       <recent name="C:\Users\manue\Documents\GitHub\ZenDock\_Laboratory" />
       <recent name="C:\Users\manue\Documents\GitHub\ZenDock\driver" />
       <recent name="C:\Users\manue\Documents\GitHub\ZenDock\modules" />
-      <recent name="C:\Users\manue\Documents\GitHub\ZenDock\sensors" />
     </key>
   </component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-python-sdk-bf54eb4f79fb-968fe969f28a-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-252.28539.145" />
+        <option value="bundled-python-sdk-4b552f920794-c2ffad84badb-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-261.27258.133" />
       </set>
     </attachedChunks>
   </component>
@@ -112,6 +183,9 @@
     </task>
     <option name="localTasksCounter" value="3" />
     <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
   </component>
   <component name="VcsManagerConfiguration">
     <MESSAGE value="setup project" />

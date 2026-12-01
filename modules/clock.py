@@ -1,7 +1,6 @@
 import time
 from sensors import StepMotor
 
-
 class Clock:
 
     GEAR_RATIO = 3.75
