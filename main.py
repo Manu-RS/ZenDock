@@ -16,6 +16,7 @@ PIN_PIR = 39
 PIN_ENCODER_CLK = 32
 PIN_ENCODER_DT = 33
 PIN_ENCODER_BTN = 19
+PIN_HALL_SENSOR = 23
 
 # Inizializza lo sportello (default: chiuso=150°, aperto=10°, parte chiuso)
 sportello = Sportello(PIN_SERVO)
