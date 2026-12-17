@@ -1,39 +1,41 @@
-from sensors import PIR
+from sensors import PirSensor
 from test.base_test import SensorTest
 from test import config
+from tools import NonBlockingTimer
 
 
 class PIRTest(SensorTest):
 
-    name = "PIR (Sensore di Movimento)"
+    name = "PirSensor (Sensore di Movimento + Debounce)"
 
-    # Configura il pin del sensore di movimento PIR
-    def __init__(self, pin=config.PIN_PIR, active_high=True):
+    # Configura il pin e il tempo di debounce del sensore PIR
+    def __init__(self, pin=config.PIN_PIR, debounce_ms=PirSensor.DEFAULT_DEBOUNCE_MS):
         self._pin = pin
-        self._active_high = active_high
+        self._debounce_ms = debounce_ms
         self._sensor = None
+        self._print_timer = NonBlockingTimer(400, periodic=True)
 
-    # Inizializza il sensore PIR
+    # Inizializza il sensore PIR in polling anti-glitch Wi-Fi
     def setup(self):
-        self._sensor = PIR(self._pin, active_high=self._active_high)
-        print(f"PIR inizializzato su pin {self._pin}. Muoviti davanti al sensore...")
+        self._sensor = PirSensor(self._pin, debounce_ms=self._debounce_ms)
+        self._print_timer.start()
+        print(f"PirSensor su pin {self._pin} (debounce={self._debounce_ms}ms). Muoviti davanti al sensore...")
 
-    # Legge lo stato del sensore PIR e stampa se viene rilevato movimento
+    # Aggiorna il debounce e segnala subito il fronte di movimento (risveglio OLED)
     def run_once(self):
-        raw = self._sensor.read_raw()
+        self._sensor.update()
+        raw = self._sensor.raw_value()
         motion = self._sensor.is_motion_detected()
-        print(f"Raw: {raw} | Movimento rilevato: {motion}")
-        return (raw, motion)
+        triggered = self._sensor.motion_triggered()
 
-    # Esegue letture periodiche ogni 300ms
-    def run(self, duration_ms=None, interval_ms=300):
+        if triggered or self._print_timer.is_expired():
+            print(f"Raw: {raw} | Movimento: {motion} | Trigger fronte: {triggered}")
+
+        return {"raw": raw, "motion": motion, "triggered": triggered}
+
+    # Polling rapido ogni 20ms per debounce preciso
+    def run(self, duration_ms=None, interval_ms=20):
         super().run(duration_ms=duration_ms, interval_ms=interval_ms)
-
-    # Disattiva eventuali interrupt registrati sul sensore PIR
-    def teardown(self):
-        if self._sensor is not None:
-            self._sensor.deinit()
-            self._sensor = None
 
 
 if __name__ == "__main__":

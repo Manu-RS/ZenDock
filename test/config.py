@@ -1,4 +1,4 @@
-# Configurazione centralizzata dei pin ESP32 (allineata a main.py)
+# Configurazione centralizzata dei 19 GPIO ESP32 (allineata a main.py)
 
 PIN_SDA = 21
 PIN_SCL = 22
@@ -16,6 +16,3 @@ PIN_ENCODER_CLK = 32
 PIN_ENCODER_DT = 33
 PIN_ENCODER_BTN = 19
 PIN_HALL_SENSOR = 23
-
-# Pin di default per il potenziometro (modificabile se collegato su un altro pin ADC1)
-PIN_POTENTIOMETER = 35

@@ -10,7 +10,6 @@ from test.test_hall_sensor import HallSensorTest
 from test.test_ir import IRTest
 from test.test_led import LedTest
 from test.test_pir import PIRTest
-from test.test_potentiometer import PotentiometerTest
 from test.test_servo import ServoTest
 from test.test_step_motor import StepMotorTest
 from test.test_ultrasonic import UltrasonicTest
@@ -28,7 +27,6 @@ __all__ = [
     "IRTest",
     "LedTest",
     "PIRTest",
-    "PotentiometerTest",
     "ServoTest",
     "StepMotorTest",
     "UltrasonicTest",

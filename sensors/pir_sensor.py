@@ -11,14 +11,18 @@ class PirSensor:
         self._pin = pin if isinstance(pin, Pin) else Pin(pin, Pin.IN)
         self._debouncer = Debouncer(debounce_ms=debounce_ms, initial_state=False)
 
+    # Restituisce il livello logico grezzo letto sul pin del PIR (0 o 1)
+    def raw_value(self):
+        return self._pin.value()
+
     # Aggiorna lo stato del PIR nel loop principale applicando debounce software
     def update(self):
-        raise NotImplementedError
+        return self._debouncer.update(self._pin.value() == 1)
 
     # Restituisce True se il PIR sta attualmente rilevando presenza
     def is_motion_detected(self):
-        raise NotImplementedError
+        return self._debouncer.get_state()
 
     # Restituisce True sul fronte di rilevamento movimento (risveglio display OLED)
     def motion_triggered(self):
-        raise NotImplementedError
+        return self._debouncer.rose()
