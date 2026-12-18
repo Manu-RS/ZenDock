@@ -7,6 +7,7 @@ from test.test_hall_sensor import HallSensorTest
 from test.test_ir import IRTest
 from test.test_led import LedTest
 from test.test_pir import PIRTest
+from test.test_pir_oled import PirOledTest
 from test.test_servo import ServoTest
 from test.test_step_motor import StepMotorTest
 from test.test_ultrasonic import UltrasonicTest
@@ -27,6 +28,7 @@ class TestRunner:
         ("servo", ServoTest),
         ("stepper", StepMotorTest),
         ("ultrasonic", UltrasonicTest),
+        ("pir_oled", PirOledTest),
     )
 
     # Restituisce l'elenco dei nomi testabili uno ad uno
@@ -46,7 +48,7 @@ class TestRunner:
     # Avvia un menu interattivo su seriale/REPL per testare un sensore alla volta
     def run_menu(self):
         while True:
-            print("\n=== Menu Test Hardware ZenDock (12 Driver) ===")
+            print("\n=== Menu Test Hardware ZenDock (13 Test) ===")
             for idx, (key, test_cls) in enumerate(self.TESTS, 1):
                 print(f"{idx:2d}. {test_cls.name} ({key})")
             print(" q. Esci")

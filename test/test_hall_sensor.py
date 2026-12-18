@@ -8,11 +8,11 @@ class HallSensorTest(SensorTest):
 
     name = "HallSensor (Effetto Hall 49E DO + Debounce)"
 
-    # Configura pin, polarita active_low e tempo di debounce del sensore Hall
+    # Configura pin, polarita active_low (False = 1 chiuso / 0 aperto) e tempo di debounce del sensore Hall
     def __init__(
         self,
         pin=config.PIN_HALL_SENSOR,
-        active_low=True,
+        active_low=False,
         debounce_ms=HallSensor.DEFAULT_DEBOUNCE_MS,
     ):
         self._pin = pin

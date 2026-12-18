@@ -4,10 +4,21 @@ from time import sleep_ms
 
 class Buzzer:
 
-    DEFAULT_FREQUENCY = 440
+    DEFAULT_FREQUENCY = 880
+    MIN_FREQUENCY = 600
+    MAX_FREQUENCY = 2400
     DEFAULT_DUTY = 512
     DEFAULT_NOTE_MS = 200
     DEFAULT_PAUSE_MS = 30
+
+    # Set di melodie pre-programmate selezionabili anche da Dashboard Node-RED
+    MELODIES = {
+        "classic": "A5:180 REST:80 A5:180 REST:80 A5:250",
+        "chime": "E5:160 G5:160 C6:280",
+        "arpeggio": "C5:120 E5:120 G5:120 C6:240",
+        "urgent": "C6:100 REST:60 A5:100 REST:60 C6:100 REST:60 A5:100",
+        "zen": "G5:220 E5:220 C5:320",
+    }
 
     # Frequenze standard (Hz) per facilitare la scrittura delle melodie
     NOTES = {

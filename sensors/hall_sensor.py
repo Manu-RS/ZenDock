@@ -6,8 +6,8 @@ class HallSensor:
 
     DEFAULT_DEBOUNCE_MS = 80
 
-    # Inizializza il sensore a effetto Hall 49E su uscita digitale DO in polling con debounce
-    def __init__(self, pin, active_low=True, debounce_ms=DEFAULT_DEBOUNCE_MS):
+    # Inizializza il sensore a effetto Hall 49E su uscita digitale DO in polling con debounce (1=chiuso, 0=aperto)
+    def __init__(self, pin, active_low=False, debounce_ms=DEFAULT_DEBOUNCE_MS):
         self._pin = pin if isinstance(pin, Pin) else Pin(pin, Pin.IN)
         self._active_low = bool(active_low)
         self._debouncer = Debouncer(debounce_ms=debounce_ms, initial_state=False)

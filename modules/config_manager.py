@@ -8,23 +8,35 @@ class ConfigManager:
         "zen_default_min": 30,
         "ir_logic": "AND",
         "ir_active_low": True,
-        "hall_active_low": True,
-        "door_closed_deg": 150,
+        "hall_active_low": False,
+        "door_closed_deg": 180,
         "door_open_deg": 10,
         "door_confirm_ms": 1500,
-        "lux_night_threshold": 30.0,
-        "lux_hysteresis": 10.0,
+        "lux_night_threshold": 15.0,
+        "lux_hysteresis": 5.0,
         "oled_sleep_sec": 60,
+        "buzzer_freq_hz": 880,
+        "buzzer_melody": "classic",
         "buzzer_duty": 512,
-        "shake_threshold_g": 1.2,
+        "shake_threshold_g": 0.8,
         "tamper_enabled": False,
         "tamper_threshold_g": 0.45,
-        "hand_distance_cm": 15.0,
+        "hand_distance_cm": 10.0,
         "env_sample_min": 15,
         "alarms_enabled": True,
         "alarms": [],
         "last_stat_id": 0,
     }
+
+    # Range ammessi per i parametri tarabili da Dashboard Node-RED
+    CONFIG_RANGES = {
+        "lux_night_threshold": (10.0, 50.0),
+        "hand_distance_cm": (5.0, 20.0),
+        "buzzer_freq_hz": (600, 2400),
+        "oled_sleep_sec": (60, 300),
+    }
+
+    ALLOWED_MELODIES = ("classic", "chime", "arpeggio", "urgent", "zen")
 
     DEFAULT_WIFI = {
         "networks": [],

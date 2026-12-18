@@ -3,7 +3,7 @@ from sensors import Servo
 
 class Sportello:
 
-    DEFAULT_ANGOLO_CHIUSO = 150
+    DEFAULT_ANGOLO_CHIUSO = 180
     DEFAULT_ANGOLO_APERTO = 10
 
     # Inizializza lo sportello sul pin del servo e lo posiziona chiuso (o aperto)

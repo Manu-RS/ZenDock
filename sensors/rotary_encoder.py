@@ -34,13 +34,13 @@ class RotaryEncoder:
 
         self._clk.irq(trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, handler=self._on_rotate_irq)
 
-    # Handler ISR minimale per la rotazione: aggiorna solo interi, nessuna allocazione
+    # Handler ISR minimale per la rotazione: aggiorna solo interi, nessuna allocazione (+CW / -CCW)
     def _on_rotate_irq(self, pin):
         clk_val = self._clk.value()
         if clk_val != self._last_clk:
             self._last_clk = clk_val
             if clk_val == 0:
-                if self._dt.value() != clk_val:
+                if self._dt.value() == clk_val:
                     self._delta += 1
                 else:
                     self._delta -= 1
