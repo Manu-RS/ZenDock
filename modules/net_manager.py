@@ -1,4 +1,6 @@
-from tools import NonBlockingTimer
+import gc
+import json
+from tools.non_blocking_timer import NonBlockingTimer
 
 
 class NetManager:
@@ -22,68 +24,407 @@ class NetManager:
     TOPIC_STATS_SYNC = "zendock/stats/sync"
     TOPIC_STATS_ACK = "zendock/stats/ack"
 
-    # Inizializza la gestione multi-Wi-Fi e client umqtt.simple 100% non bloccante (zero reboot)
-    def __init__(self, config_manager, stats_buffer, callbacks=None):
-        self._config_manager = config_manager
-        self._stats_buffer = stats_buffer
-        self._callbacks = callbacks or {}
-        self._state = self.STATE_WIFI_DISCONNECTED
-        self._wlan = None
+    INBOUND_TOPICS = (
+        TOPIC_CMD, TOPIC_TIME_SYNC, TOPIC_ALARMS_SET,
+        TOPIC_CONFIG_SET, TOPIC_WIFI_SET, TOPIC_STATS_ACK,
+    )
+
+    BACKOFF_MIN_MS = 5000
+    BACKOFF_MAX_MS = 30000
+    WIFI_CONNECT_TIMEOUT_MS = 12000
+    MQTT_KEEPALIVE_SEC = 60
+    MQTT_PING_INTERVAL_MS = 30000
+    TELEMETRY_INTERVAL_MS = 15000
+    STATS_SYNC_INTERVAL_MS = 10000
+    STATS_ACK_TIMEOUT_MS = 15000
+    STATS_BATCH_SIZE = 10
+
+    def __init__(self, config_manager, stats_buffer, callbacks=None, wlan=None, mqtt_factory=None):
+        self._cfg = config_manager
+        self._buf = stats_buffer
+        self._cb = dict(callbacks) if callbacks else {}
+        self._wlan = wlan
+        self._mqtt_factory = mqtt_factory
         self._mqtt = None
-        self._active_ssid = None
-        self._available_known_networks = []
-        self._reconnect_timer = NonBlockingTimer(5000, periodic=False)
-        self._telemetry_timer = NonBlockingTimer(15000, periodic=True)
-        self._sync_timer = NonBlockingTimer(10000, periodic=True)
 
-    # Avanza la macchina a stati Wi-Fi/MQTT e processa i messaggi in arrivo senza bloccare
+        self._state = self.STATE_WIFI_DISCONNECTED
+        self._ssid = None
+        self._pend_ssid = None
+        self._q = []
+        self._known = []
+
+        self._backoff = self.BACKOFF_MIN_MS
+        self._rec_t = NonBlockingTimer(self._backoff, periodic=False)
+        self._wifi_t = NonBlockingTimer(self.WIFI_CONNECT_TIMEOUT_MS, periodic=False)
+        self._tel_t = NonBlockingTimer(self.TELEMETRY_INTERVAL_MS, periodic=True)
+        self._sync_t = NonBlockingTimer(self.STATS_SYNC_INTERVAL_MS, periodic=True)
+        self._ping_t = NonBlockingTimer(self.MQTT_PING_INTERVAL_MS, periodic=True)
+        self._ack_t = NonBlockingTimer(self.STATS_ACK_TIMEOUT_MS, periodic=False)
+
+        self._bseq = 0
+        self._inflight = None
+        self._force_sync = False
+
+    def _ensure_wlan(self):
+        if self._wlan is None:
+            try:
+                import network
+            except ImportError:
+                return None
+            for _ in range(2):
+                gc.collect()
+                try:
+                    self._wlan = network.WLAN(network.STA_IF)
+                    break
+                except OSError:
+                    self._wlan = None
+            if self._wlan is None:
+                return None
+        try:
+            if not self._wlan.active():
+                gc.collect()
+                self._wlan.active(True)
+        except Exception:
+            return None
+        return self._wlan
+
+    def _get_factory(self):
+        if self._mqtt_factory is not None:
+            return self._mqtt_factory
+        try:
+            from umqtt.simple import MQTTClient
+            return MQTTClient
+        except ImportError:
+            return None
+
+    def _drop_mqtt(self):
+        if self._mqtt is not None:
+            try:
+                self._mqtt.disconnect()
+            except Exception:
+                pass
+            self._mqtt = None
+        self._inflight = None
+        self._ack_t.stop()
+
+    def _backoff_enter(self):
+        self._state = self.STATE_BACKOFF
+        self._rec_t.set_interval(self._backoff)
+        self._rec_t.start()
+        self._backoff = min(self._backoff * 2, self.BACKOFF_MAX_MS)
+
+    def _publish(self, topic, payload, retain=False, qos=0):
+        if self._mqtt is None or self._state != self.STATE_CONNECTED:
+            return False
+        try:
+            tb = topic.encode("utf-8") if isinstance(topic, str) else topic
+            if isinstance(payload, bytes):
+                mb = payload
+            elif isinstance(payload, str):
+                mb = payload.encode("utf-8")
+            else:
+                mb = json.dumps(payload).encode("utf-8")
+            self._mqtt.publish(tb, mb, retain=retain, qos=qos)
+            return True
+        except Exception:
+            self._drop_mqtt()
+            self._backoff_enter()
+            return False
+
+    def _find_pw(self, ssid):
+        for n in self._cfg.get_wifi_config().get("networks", []):
+            if n.get("ssid") == ssid:
+                return n.get("password", "")
+        return None
+
+    def _next_wifi(self):
+        wlan = self._ensure_wlan()
+        if wlan is None:
+            self._backoff_enter()
+            return False
+        if not self._q:
+            self.scan_known_networks()
+            self._q = [n["ssid"] for n in self._known]
+        while self._q:
+            cand = self._q.pop(0)
+            pw = self._find_pw(cand)
+            if pw is None:
+                continue
+            try:
+                wlan.connect(cand, pw)
+                self._pend_ssid = cand
+                self._wifi_t.start()
+                self._state = self.STATE_WIFI_CONNECTING
+                return True
+            except Exception:
+                continue
+        self._backoff_enter()
+        return False
+
+    def _connect_mqtt(self):
+        if not self.is_wifi_connected():
+            self._ssid = None
+            self._state = self.STATE_WIFI_DISCONNECTED
+            return False
+        fac = self._get_factory()
+        w = self._cfg.get_wifi_config()
+        broker = w.get("mqtt_broker", "")
+        if fac is None or not broker:
+            self._backoff_enter()
+            return False
+
+        self._drop_mqtt()
+        try:
+            c = fac(
+                w.get("client_id", "zendock-esp32"),
+                broker,
+                port=int(w.get("mqtt_port", 1883)),
+                user=w.get("mqtt_user") or None,
+                password=w.get("mqtt_pass") or None,
+                keepalive=self.MQTT_KEEPALIVE_SEC,
+            )
+            c.set_last_will(self.TOPIC_LWT.encode("utf-8"), b"offline", retain=True, qos=1)
+            c.set_callback(self._on_msg)
+            c.connect()
+            for t in self.INBOUND_TOPICS:
+                c.subscribe(t.encode("utf-8"), qos=1)
+            self._mqtt = c
+            self._state = self.STATE_CONNECTED
+            self._backoff = self.BACKOFF_MIN_MS
+            self._tel_t.start()
+            self._sync_t.start()
+            self._ping_t.start()
+            self._publish(self.TOPIC_LWT, b"online", retain=True, qos=1)
+            self.publish_config_state()
+            self.publish_wifi_list()
+            cb = self._cb.get("on_mqtt_connected")
+            if callable(cb):
+                cb()
+            return True
+        except Exception:
+            self._drop_mqtt()
+            self._backoff_enter()
+            return False
+
+    def _send_batch(self):
+        if self._buf is None or self._inflight is not None:
+            return False
+        recs = self._buf.peek_batch(self.STATS_BATCH_SIZE)
+        if not recs:
+            self._force_sync = False
+            return False
+        self._bseq += 1
+        bid = self._bseq
+        if self._publish(self.TOPIC_STATS_SYNC, {"batch_id": bid, "records": recs}, retain=False, qos=1):
+            self._inflight = bid
+            self._ack_t.start()
+            self._force_sync = False
+            return True
+        return False
+
+    def _call(self, key, arg):
+        cb = self._cb.get(key)
+        if callable(cb):
+            cb(arg)
+
+    def _on_msg(self, topic, msg):
+        ts = topic.decode("utf-8") if isinstance(topic, bytes) else str(topic)
+        ms = msg.decode("utf-8") if isinstance(msg, bytes) else str(msg)
+        try:
+            p = json.loads(ms)
+        except ValueError:
+            return
+
+        if ts == self.TOPIC_STATS_ACK:
+            if isinstance(p, dict) and self._buf is not None:
+                self._buf.acknowledge(p.get("acked_ids", []))
+                bid = p.get("batch_id")
+                if bid is None or bid == self._inflight:
+                    self._inflight = None
+                    self._ack_t.stop()
+                    if self._buf.count() > 0:
+                        self._force_sync = True
+                self._call("on_stats_ack", p)
+        elif ts == self.TOPIC_CONFIG_SET and isinstance(p, dict):
+            app = self._cfg.update_config(p, strict=False)
+            self.publish_config_state()
+            if app:
+                self._call("on_config_updated", app)
+        elif ts == self.TOPIC_WIFI_SET and isinstance(p, dict):
+            try:
+                self._cfg.update_wifi_config(p)
+                self.publish_wifi_list()
+                self._call("on_wifi_updated", p)
+            except ValueError:
+                pass
+        elif ts == self.TOPIC_TIME_SYNC:
+            self._call("on_time_sync", p)
+        elif ts == self.TOPIC_ALARMS_SET:
+            self._call("on_alarms_set", p)
+        elif ts == self.TOPIC_CMD:
+            self._call("on_cmd", p)
+
     def update(self, telemetry_data=None):
-        raise NotImplementedError
+        st = self._state
+        if st == self.STATE_WIFI_DISCONNECTED:
+            if self.is_wifi_connected():
+                self._state = self.STATE_MQTT_CONNECTING
+            else:
+                self._next_wifi()
+        elif st == self.STATE_WIFI_CONNECTING:
+            if self.is_wifi_connected():
+                self._ssid = self._pend_ssid
+                self._pend_ssid = None
+                self._wifi_t.stop()
+                self._backoff = self.BACKOFF_MIN_MS
+                self._state = self.STATE_MQTT_CONNECTING
+            elif self._wifi_t.is_expired():
+                self._pend_ssid = None
+                if self._q:
+                    self._next_wifi()
+                else:
+                    self._backoff_enter()
+        elif st == self.STATE_MQTT_CONNECTING:
+            self._connect_mqtt()
+        elif st == self.STATE_CONNECTED:
+            if not self.is_wifi_connected():
+                self._drop_mqtt()
+                self._ssid = None
+                self._state = self.STATE_WIFI_DISCONNECTED
+                return self._state
+            try:
+                self._mqtt.check_msg()
+                if self._ping_t.is_expired():
+                    self._mqtt.ping()
+            except Exception:
+                self._drop_mqtt()
+                self._backoff_enter()
+                return self._state
+            if telemetry_data is not None and self._tel_t.is_expired():
+                self.publish_telemetry(telemetry_data)
+            if self._inflight is not None and self._ack_t.is_expired():
+                self._inflight = None
+            if self._inflight is None and (self._force_sync or self._sync_t.is_expired()):
+                self._send_batch()
+        elif st == self.STATE_BACKOFF:
+            if self._rec_t.is_expired():
+                self._state = self.STATE_MQTT_CONNECTING if self.is_wifi_connected() else self.STATE_WIFI_DISCONNECTED
+        return self._state
 
-    # Scansiona le reti Wi-Fi vicine e filtra quelle conosciute presenti in wifi.json
     def scan_known_networks(self):
-        raise NotImplementedError
+        wlan = self._ensure_wlan()
+        if wlan is None:
+            self._known = []
+            return []
+        saved = set(n.get("ssid", "") for n in self._cfg.get_wifi_config().get("networks", []) if n.get("ssid"))
+        if not saved:
+            self._known = []
+            return []
+        best = {}
+        try:
+            res = wlan.scan()
+        except Exception:
+            self._known = []
+            return []
+        for item in res:
+            if not item:
+                continue
+            try:
+                s = item[0].decode("utf-8") if isinstance(item[0], bytes) else str(item[0])
+            except Exception:
+                continue
+            if s not in saved:
+                continue
+            ch = int(item[2]) if len(item) > 2 else 0
+            rssi = int(item[3]) if len(item) > 3 else -100
+            if s not in best or rssi > best[s]["rssi"]:
+                best[s] = {"ssid": s, "rssi": rssi, "channel": ch}
+        self._known = sorted(best.values(), key=lambda x: x["rssi"], reverse=True)
+        return [dict(x) for x in self._known]
 
-    # Restituisce l'elenco delle reti conosciute attualmente rilevate (per schermata UI Wi-Fi)
     def get_available_known_networks(self):
-        raise NotImplementedError
+        return [dict(x) for x in self._known]
 
-    # Avvia la connessione non bloccante verso uno specifico SSID conosciuto
     def connect_to_ssid(self, ssid):
-        raise NotImplementedError
+        pw = self._find_pw(ssid)
+        wlan = self._ensure_wlan() if pw is not None else None
+        if pw is None or wlan is None:
+            return False
+        self._drop_mqtt()
+        try:
+            if wlan.isconnected():
+                wlan.disconnect()
+            wlan.connect(ssid, pw)
+        except Exception:
+            self._backoff_enter()
+            return False
+        self._ssid = None
+        self._pend_ssid = ssid
+        self._q = []
+        self._wifi_t.start()
+        self._state = self.STATE_WIFI_CONNECTING
+        return True
 
-    # Restituisce True se il Wi-Fi e connesso con IP valido
+    def get_state(self):
+        return self._state
+
     def is_wifi_connected(self):
-        raise NotImplementedError
+        try:
+            return bool(self._wlan and self._wlan.isconnected())
+        except Exception:
+            return False
 
-    # Restituisce True se la sessione MQTT verso EMQX e attiva
     def is_mqtt_connected(self):
-        raise NotImplementedError
+        return self._state == self.STATE_CONNECTED and self._mqtt is not None
 
-    # Restituisce lo SSID attualmente connesso (o None)
     def get_active_ssid(self):
-        raise NotImplementedError
+        return self._ssid if self.is_wifi_connected() else None
 
-    # Restituisce l'indirizzo IP locale assegnato (o None)
     def get_ip(self):
-        raise NotImplementedError
+        if not self.is_wifi_connected():
+            return None
+        try:
+            ip = self._wlan.ifconfig()[0]
+            return ip if ip and ip != "0.0.0.0" else None
+        except Exception:
+            return None
 
-    # Pubblica lo stato corrente delle sveglie su zendock/alarms/state
+    def get_rssi(self):
+        if not self.is_wifi_connected():
+            return None
+        try:
+            return int(self._wlan.status("rssi"))
+        except Exception:
+            return None
+
+    def publish_telemetry(self, telemetry_data):
+        return self._publish(self.TOPIC_TELEMETRY, telemetry_data, retain=False, qos=0)
+
     def publish_alarms_state(self, alarms_payload):
-        raise NotImplementedError
+        return self._publish(self.TOPIC_ALARMS_STATE, alarms_payload, retain=True, qos=1)
 
-    # Pubblica lo stato corrente di configurazione su zendock/config/state
     def publish_config_state(self):
-        raise NotImplementedError
+        return self._publish(self.TOPIC_CONFIG_STATE, self._cfg.get_config_dict(), retain=True, qos=1)
 
-    # Pubblica la lista pubblica delle reti salvate su zendock/wifi/list
     def publish_wifi_list(self):
-        raise NotImplementedError
+        pub = self._cfg.get_public_wifi_info()
+        return self._publish(self.TOPIC_WIFI_LIST, {
+            "connected": self.is_wifi_connected(),
+            "active_ssid": self.get_active_ssid(),
+            "ip": self.get_ip(),
+            "rssi": self.get_rssi(),
+            "saved_ssids": pub["ssids"],
+            "available_known": self.get_available_known_networks(),
+            "mqtt_broker": pub["mqtt_broker"],
+            "mqtt_port": pub["mqtt_port"],
+        }, retain=True, qos=1)
 
-    # Forza l'invio immediato del prossimo batch di statistiche verso EMQX
     def trigger_stats_sync(self):
-        raise NotImplementedError
+        self._force_sync = True
+        return self._send_batch() if (self.is_mqtt_connected() and self._inflight is None) else False
 
-    # Disconnette pulitamente MQTT prima di un Soft Reset
     def deinit(self):
-        raise NotImplementedError
+        if self.is_mqtt_connected():
+            self._publish(self.TOPIC_LWT, b"offline", retain=True, qos=1)
+        self._drop_mqtt()
+        self._state = self.STATE_WIFI_DISCONNECTED

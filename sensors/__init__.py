@@ -1,27 +1,26 @@
-from sensors.buzzer import Buzzer
-from sensors.dht22 import Dht22Sensor
-from sensors.gy2561 import Gy2561
-from sensors.hall_sensor import HallSensor
-from sensors.ir_dock import IrDock
-from sensors.led import Led
-from sensors.mpu6050 import Mpu6050
-from sensors.pir_sensor import PirSensor
-from sensors.rotary_encoder import RotaryEncoder
-from sensors.servo import Servo
-from sensors.step_motor import StepMotor
-from sensors.ultrasonic import Ultrasonic
+_EXPORTS = {
+    "Buzzer": "sensors.buzzer",
+    "Dht22Sensor": "sensors.dht22",
+    "Gy2561": "sensors.gy2561",
+    "HallSensor": "sensors.hall_sensor",
+    "IrDock": "sensors.ir_dock",
+    "Led": "sensors.led",
+    "Mpu6050": "sensors.mpu6050",
+    "PirSensor": "sensors.pir_sensor",
+    "RotaryEncoder": "sensors.rotary_encoder",
+    "Servo": "sensors.servo",
+    "StepMotor": "sensors.step_motor",
+    "Ultrasonic": "sensors.ultrasonic",
+}
 
-__all__ = [
-    "Buzzer",
-    "Dht22Sensor",
-    "Gy2561",
-    "HallSensor",
-    "IrDock",
-    "Led",
-    "Mpu6050",
-    "PirSensor",
-    "RotaryEncoder",
-    "Servo",
-    "StepMotor",
-    "Ultrasonic",
-]
+__all__ = list(_EXPORTS.keys())
+
+
+def __getattr__(name):
+    mod_path = _EXPORTS.get(name)
+    if mod_path is None:
+        raise AttributeError(name)
+    mod = __import__(mod_path, None, None, (name,))
+    val = getattr(mod, name)
+    globals()[name] = val
+    return val

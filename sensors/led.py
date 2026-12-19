@@ -1,5 +1,5 @@
 from machine import Pin, PWM
-from time import ticks_ms, ticks_diff
+from tools import NonBlockingTimer
 
 
 class Led:
@@ -10,21 +10,20 @@ class Led:
     MIN_DUTY = 0
     MAX_DUTY = 1023
 
-    # Inizializza il LED sul pin PWM specificato
+    # Inizializza il LED sul pin PWM specificato con animazioni basate su NonBlockingTimer
     def __init__(self, pin, frequency=DEFAULT_FREQUENCY):
         if not (self.MIN_FREQUENCY <= frequency <= self.MAX_FREQUENCY):
             raise ValueError(
                 f"Frequency must be in range [{self.MIN_FREQUENCY}; {self.MAX_FREQUENCY}]."
             )
 
-        self._pwm = PWM(Pin(pin, Pin.OUT))
-        self._pwm.freq(frequency)
+        self._pin = pin if isinstance(pin, Pin) else Pin(pin, Pin.OUT)
         self._current_duty = self.MIN_DUTY
-        self._pwm.duty(self._current_duty)
+        self._pwm = PWM(self._pin, freq=frequency, duty=self._current_duty)
 
         # Stato interno per animazioni non bloccanti (idle, fade, blink)
         self._mode = "idle"
-        self._anim_start_ms = 0
+        self._anim_timer = NonBlockingTimer(0, periodic=False)
         self._fade_start_duty = self.MIN_DUTY
         self._fade_target_duty = self.MIN_DUTY
         self._fade_duration_ms = 0
@@ -54,10 +53,15 @@ class Led:
     def stop_animation(self):
         self._mode = "idle"
         self._blink_remaining = None
+        self._anim_timer.stop()
 
     # Restituisce True se e in corso una dissolvenza o un lampeggio
     def is_animating(self):
         return self._mode != "idle"
+
+    # Restituisce la modalita corrente dell'animazione ('idle', 'fade' o 'blink')
+    def get_mode(self):
+        return self._mode
 
     # Accende il LED alla massima luminosita interrompendo eventuali animazioni
     def on(self):
@@ -107,7 +111,8 @@ class Led:
         self._fade_start_duty = self._current_duty
         self._fade_target_duty = target_duty
         self._fade_duration_ms = int(duration_ms)
-        self._anim_start_ms = ticks_ms()
+        self._anim_timer.set_interval(self._fade_duration_ms)
+        self._anim_timer.start()
         self._mode = "fade"
 
     # Avvia un lampeggio non bloccante con tempi, luminosita e numero cicli configurabili
@@ -127,7 +132,8 @@ class Led:
         self._blink_off_duty = off_duty
         self._blink_remaining = int(count) if count is not None else None
         self._blink_state_on = True
-        self._anim_start_ms = ticks_ms()
+        self._anim_timer.set_interval(self._blink_on_ms)
+        self._anim_timer.start()
         self._mode = "blink"
         self._apply_duty(self._blink_on_duty)
 
@@ -136,36 +142,37 @@ class Led:
         if self._mode == "idle":
             return
 
-        now = ticks_ms()
-        elapsed = ticks_diff(now, self._anim_start_ms)
-
         if self._mode == "fade":
-            if elapsed >= self._fade_duration_ms:
+            if self._anim_timer.is_expired():
                 self._apply_duty(self._fade_target_duty)
                 self.stop_animation()
                 return
 
+            elapsed = self._anim_timer.elapsed_ms()
             delta = self._fade_target_duty - self._fade_start_duty
             new_duty = self._fade_start_duty + (delta * elapsed) // self._fade_duration_ms
             self._apply_duty(new_duty)
 
         elif self._mode == "blink":
-            if self._blink_state_on:
-                if elapsed >= self._blink_on_ms:
-                    self._blink_state_on = False
-                    self._anim_start_ms = now
-                    self._apply_duty(self._blink_off_duty)
-            else:
-                if elapsed >= self._blink_off_ms:
-                    if self._blink_remaining is not None:
-                        self._blink_remaining -= 1
-                        if self._blink_remaining <= 0:
-                            self.stop_animation()
-                            return
+            if not self._anim_timer.is_expired():
+                return
 
-                    self._blink_state_on = True
-                    self._anim_start_ms = now
-                    self._apply_duty(self._blink_on_duty)
+            if self._blink_state_on:
+                self._blink_state_on = False
+                self._apply_duty(self._blink_off_duty)
+                self._anim_timer.set_interval(self._blink_off_ms)
+                self._anim_timer.start()
+            else:
+                if self._blink_remaining is not None:
+                    self._blink_remaining -= 1
+                    if self._blink_remaining <= 0:
+                        self.stop_animation()
+                        return
+
+                self._blink_state_on = True
+                self._apply_duty(self._blink_on_duty)
+                self._anim_timer.set_interval(self._blink_on_ms)
+                self._anim_timer.start()
 
     # Rilascia la risorsa PWM
     def deinit(self):

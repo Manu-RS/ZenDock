@@ -1,9 +1,17 @@
-from tools.debouncer import Debouncer
-from tools.hysteresis_switch import HysteresisSwitch
-from tools.non_blocking_timer import NonBlockingTimer
+_EXPORTS = {
+    "Debouncer": "tools.debouncer",
+    "HysteresisSwitch": "tools.hysteresis_switch",
+    "NonBlockingTimer": "tools.non_blocking_timer",
+}
 
-__all__ = [
-    "Debouncer",
-    "HysteresisSwitch",
-    "NonBlockingTimer",
-]
+__all__ = list(_EXPORTS.keys())
+
+
+def __getattr__(name):
+    mod_path = _EXPORTS.get(name)
+    if mod_path is None:
+        raise AttributeError(name)
+    mod = __import__(mod_path, None, None, (name,))
+    val = getattr(mod, name)
+    globals()[name] = val
+    return val

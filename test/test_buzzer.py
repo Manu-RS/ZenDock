@@ -6,7 +6,7 @@ from test import config
 
 class BuzzerTest(SensorTest):
 
-    name = "Buzzer"
+    name = "Buzzer (Coda Non Bloccante + Melodie)"
 
     # Configura il pin del buzzer da testare
     def __init__(self, pin=config.PIN_BUZZER):
@@ -17,23 +17,38 @@ class BuzzerTest(SensorTest):
     def setup(self):
         self._buzzer = Buzzer(self._pin)
 
-    # Esegue una sequenza di test: tono bloccante, tono asincrono, melodia e mute
+    # Avanza la riproduzione non bloccante del buzzer fino al completamento
+    def _wait_playback(self):
+        while self._buzzer.is_playing():
+            self._buzzer.update()
+            sleep_ms(10)
+
+    # Esegue una sequenza di test: tono default, beep multiplo, melodie preset e mute
     def run_once(self):
-        print("1. Tono singolo 440Hz (250ms)...")
-        self._buzzer.play_tone(250, frequency=440)
+        print(f"1. Tono default {self._buzzer.get_default_frequency()}Hz (250ms)...")
+        self._buzzer.play_tone(250)
+        self._wait_playback()
         sleep_ms(150)
 
-        print("2. Tono asincrono 880Hz (250ms)...")
-        self._buzzer.play_tone_async(250, frequency=880)
-        sleep_ms(350)
-
-        print("3. Melodia di prova (C4 E4 G4 C5)...")
-        self._buzzer.play_melody("C4:150 E4:150 G4:150 C5:300")
+        print("2. Doppio beep 1200Hz...")
+        self._buzzer.play_beep(duration_ms=120, count=2, pause_ms=80, frequency=1200)
+        self._wait_playback()
         sleep_ms(150)
 
-        print("4. Verifica modalità mute...")
+        print("3. Melodia preset 'classic'...")
+        self._buzzer.play_melody("classic")
+        self._wait_playback()
+        sleep_ms(150)
+
+        print("4. Melodia preset 'chime'...")
+        self._buzzer.play_melody("chime")
+        self._wait_playback()
+        sleep_ms(150)
+
+        print("5. Verifica modalita mute...")
         self._buzzer.set_muted(True)
-        self._buzzer.play_tone(100, frequency=1000)
+        self._buzzer.play_tone(150, frequency=1000)
+        self._wait_playback()
         self._buzzer.set_muted(False)
         print("Sequenza buzzer completata.")
         return True
@@ -54,7 +69,7 @@ class BuzzerTest(SensorTest):
             self.teardown()
             print(f"=== Fine test: {self.name} ===")
 
-    # Ferma il suono e rilascia PWM e Timer
+    # Ferma il suono e rilascia PWM
     def teardown(self):
         if self._buzzer is not None:
             self._buzzer.deinit()

@@ -306,10 +306,10 @@ flowchart TD
 
 ## 4. Roadmap Gerarchica di Implementazione (Macro-Fasi e Sotto-Fasi)
 
-### Macro-Fase 1 — Foundation (`tools/`) & Refactoring Attuatori/Meccanica
-- **1.1 — Utility `tools/` (COMPLETATA):** implementati `NonBlockingTimer`, `Debouncer`, `HysteresisSwitch` + test unitari.
-- **1.2 — Attuatori Non Bloccanti (`servo.py`, `led.py`, `buzzer.py`):** auto-release PWM servo, migrazione `Led` a `NonBlockingTimer`, `Buzzer` con coda melodie non bloccante (tono configurabile `600–2400 Hz`, default `880 Hz` + set `MELODIES`), implementazione `LedManager` (priorità Sveglia > Avvisi > Telefono IR).
-- **1.3 — Stepper, Orologio & Sportello (`step_motor.py`, `clock.py`, `sportello.py`):** rimozione di ogni `utime.sleep()` da `StepMotor`/`Clock` tramite `NonBlockingTimer`; integrazione verifica fisica `HallSensor` (`1 = chiuso`, `0 = aperto`) in `Sportello` con angoli `10°` aperto / `180°` chiuso.
+### Macro-Fase 1 — Foundation (`tools/`) & Refactoring Attuatori/Meccanica — COMPLETATA
+- **1.1 — Utility `tools/` (COMPLETATA):** implementati `NonBlockingTimer`, `Debouncer`, `HysteresisSwitch` + test unitari (rimosso `tools/timer.py` legacy).
+- **1.2 — Attuatori Non Bloccanti (`servo.py`, `led.py`, `buzzer.py`) (COMPLETATA):** auto-release PWM servo, migrazione `Led` a `NonBlockingTimer`, `Buzzer` con coda melodie non bloccante (tono configurabile `600–2400 Hz`, default `880 Hz` + set `MELODIES` a note fisse), implementazione `LedManager` (priorità Sveglia > Avvisi > Telefono IR).
+- **1.3 — Stepper, Orologio & Sportello (`step_motor.py`, `clock.py`, `sportello.py`) (COMPLETATA):** rimozione di ogni `utime.sleep()` da `StepMotor`/`Clock` tramite `NonBlockingTimer`; integrazione verifica fisica `HallSensor` (`1 = chiuso`, `0 = aperto`) in `Sportello` con angoli `10°` aperto / `180°` chiuso.
 
 ### Macro-Fase 2 — Driver Sensori Hardware (`sensors/`) — COMPLETATA & COLLAUDATA
 - **2.1 — Bus I2C (`gy2561.py`, `mpu6050.py`):** driver TSL2561 (`0x39`, default `15 lux` / isteresi `5 lux`, range `10–50 lux`) + `HysteresisSwitch`; driver MPU-6050 (`0x68`, Shake `0.8 g`, Tamper `0.45 g`).
@@ -317,24 +317,24 @@ flowchart TD
 - **2.3 — Temporizzati & Protocollo (`dht22.py`, `ultrasonic.py`):** wrapper robusto `dht.DHT22` su `GPIO 4` con cache; driver `HC-SR04` (`GPIO 18`/`34`, timeout 12 ms + mediana, mano default `10 cm`, range `5–20 cm`).
 - **2.4 — Encoder Multi-Click & Soft Reset 7s (`rotary_encoder.py`):** ISR minimale solo interi su `CLK`/`DT` (`32`/`33`, polarità allineata `+1 CW / -1 CCW`); polling su `SW` (`19`) per **1/2/3 click** e **hold > 7s**.
 
-### Macro-Fase 3 — Persistenza Flash, Orologio Sincronizzato & Rete (`modules/`)
-- **3.1 — Persistenza Atomica (`config_manager.py`):** gestione `config.json`, `wifi.json`, `clock_state.json` con scrittura atomica `.tmp` + `os.rename()`.
-- **3.2 — Buffer Statistico 7gg (`stats_buffer.py`):** `stats_buffer.jsonl` FIFO per `zen_session`, `alarm_event`, `sleep_session`, `env_sample` con `peek_batch()` e cancellazione solo su `acknowledge()`.
-- **3.3 — Orologio Logico vs Meccanico (`clock_sync.py`):** avanzamento 1/minuto non bloccante con salvataggio Flash `clock_state.json`, riallineamento automatico al boot, impostazione separata orario logico e recovery manuale meccanico.
-- **3.4 — Rete Multi-Wi-Fi & EMQX (`net_manager.py`):** scan non bloccante reti conosciute disponibili per pagina UI Wi-Fi, riconnessione multi-rete + **`umqtt.simple`** non bloccante, LWT, sync bidirezionale sveglie/config/Wi-Fi/orario e batch/ACK statistiche — zero reboot.
+### Macro-Fase 3 — Persistenza Flash, Orologio Sincronizzato & Rete (`modules/`) — COMPLETATA
+- **3.1 — Persistenza Atomica (`config_manager.py`) (COMPLETATA):** gestione `config.json`, `wifi.json`, `clock_state.json` con scrittura atomica `.tmp` + `os.rename()`/`os.replace()`, validazione range Node-RED e mascheramento password Wi-Fi.
+- **3.2 — Buffer Statistico 7gg (`stats_buffer.py`) (COMPLETATA):** `stats_buffer.jsonl` FIFO in streaming per `zen_session`, `alarm_event`, `sleep_session`, `env_sample` con `peek_batch()` e cancellazione atomica solo su `acknowledge()`.
+- **3.3 — Orologio Logico vs Meccanico (`clock_sync.py`) (COMPLETATA):** avanzamento 1/minuto non bloccante con salvataggio Flash `clock_state.json`, riallineamento automatico al boot, supporto `zendock/time/sync` (epoch + tz), impostazione separata orario logico e recovery manuale meccanico.
+- **3.4 — Rete Multi-Wi-Fi & EMQX (`net_manager.py`) (COMPLETATA):** scan non bloccante reti conosciute disponibili per pagina UI Wi-Fi, riconnessione multi-rete con backoff esponenziale + **`umqtt.simple`** non bloccante, LWT, sync bidirezionale sveglie/config/Wi-Fi/orario e batch/ACK statistiche — zero reboot.
 
-### Macro-Fase 4 — Controller Applicativi, UI OLED 5 Schermate & `main.py`
-- **4.1 — `zen_controller.py`:** macchina a stati completa (`IDLE` → `SET_TIMER` → `WAIT_INSERT` [1 click chiudi+avvia / 2 click chiudi+esci] → `CLOSING_CHECK` [Hall fault = riapertura forzata + uscita; IR assente = avviso + suono + uscita] → `ACTIVE` [countdown + mano su ultrasuoni → conferma encoder apertura anticipata] → `OVERTIME_WAIT` [mano su ultrasuoni apre vano + log `extra_closed_s`]).
-- **4.2 — `alarm_controller.py` & `sleep_controller.py`:** gestione multi-sveglia sincronizzata con Node-RED (coesistente con ZenDock), Shake-to-Stop via MPU-6050, coordinamento LED blink (priorità massima) + Buzzer + blink OLED; Modalità Sonno con sveglia automatica, blocco totale, sblocco anticipato a **3 click encoder** e registrazione `sleep_session`.
-- **4.3 — `oled_menu.py`:** 5 schermate (`HOME`, `ZENDOCK`, `SVEGLIA` + sub-menu `MODALITÀ SONNO`, `WI-FI` con reti conosciute disponibili, `OROLOGIO/RECOVERY`), sleep display a **60 secondi**, risveglio PIR + Encoder, tema Day/Night da GY-2561, blink orario sveglia e overlay Soft Reset > 7s in qualsiasi modalità.
-- **4.4 — `main.py`:** orchestratore finale non bloccante sui 19 GPIO, `gc.collect()` cadenzato e sequenza sicura di Soft Reset.
+### Macro-Fase 4 — Controller Applicativi, UI OLED 5 Schermate & `main.py` — COMPLETATA
+- **4.1 — `zen_controller.py` (COMPLETATA):** macchina a stati completa (`IDLE` → `SET_TIMER` → `WAIT_INSERT` [1 click chiudi+avvia / 2 click chiudi+esci] → `CLOSING_CHECK` [Hall fault = riapertura forzata + uscita; IR assente = avviso + suono + uscita] → `ACTIVE` [countdown + mano su ultrasuoni → conferma encoder apertura anticipata] → `OVERTIME_WAIT` [mano su ultrasuoni apre vano + log `extra_closed_s`]).
+- **4.2 — `alarm_controller.py` & `sleep_controller.py` (COMPLETATA):** gestione multi-sveglia sincronizzata con Node-RED (coesistente con ZenDock), Shake-to-Stop via MPU-6050, coordinamento LED blink (priorità massima) + Buzzer + blink OLED; Modalità Sonno con sveglia automatica, blocco totale, sblocco anticipato a **3 click encoder** e registrazione `sleep_session`.
+- **4.3 — `oled_menu.py` (COMPLETATA):** 5 schermate (`HOME`, `ZENDOCK`, `SVEGLIA` + sub-menu `MODALITÀ SONNO`, `WI-FI` con reti conosciute disponibili, `OROLOGIO/RECOVERY`), sleep display configurabile `60–300 s` (default `60 s`), risveglio PIR + Encoder, tema Day/Night da GY-2561, blink orario sveglia e overlay Soft Reset > 7s in qualsiasi modalità.
+- **4.4 — `main.py` (COMPLETATA):** orchestratore finale non bloccante `ZenDockApp` sui 19 GPIO, hot-apply configurazioni da Node-RED, comandi MQTT remoti, telemetria, campionamento ambientale, `gc.collect()` cadenzato e sequenza sicura di Soft Reset.
 
-### Macro-Fase 5 — Infrastruttura Docker (EMQX + Node-RED Dashboard 2.0) & Test E2E
-- **5.1 — Stack Docker:** `docker/docker-compose.yml` (**EMQX 5** + **Node-RED** con `@flowfuse/node-red-dashboard`) e volumi `./data/{emqx,nodered,stats}`.
-- **5.2 — Flussi Node-RED:** persistenza JSONL mensile `./data/stats/stats_YYYY-MM.jsonl` + deduplica + `zendock/stats/ack`, sync bidirezionale multi-sveglia, invio credenziali Wi-Fi e `zendock/time/sync`.
-- **5.3 — Dashboard 2.0 (4 Schede):**
+### Macro-Fase 5 — Infrastruttura Docker (EMQX + Node-RED Dashboard 2.0) & Test E2E — INFRASTRUTTURA COMPLETATA
+- **5.1 — Stack Docker (COMPLETATA):** `docker/docker-compose.yml` (**EMQX 5** + **Node-RED** con `@flowfuse/node-red-dashboard`), `docker/nodered/Dockerfile`, `docker/nodered/settings.js` e volumi `./data/{emqx,nodered,stats}`.
+- **5.2 — Flussi Node-RED (COMPLETATA):** `docker/nodered/flows.json` con persistenza JSONL mensile `./data/stats/stats_YYYY-MM.jsonl` + deduplica + `zendock/stats/ack`, sync bidirezionale multi-sveglia, invio credenziali Wi-Fi e `zendock/time/sync`.
+- **5.3 — Dashboard 2.0 (4 Schede) (COMPLETATA):**
   1. *Live & Controllo* (Home remota, sportello Hall, IR, DHT22, Lux, stato orologio logico/meccanico)
   2. *ZenDock & Ambiente* (statistiche ZenMode inclusi **tempo extra vano chiuso post-timer** e **aperture anticipate**, storico Temperatura/Umidità/Lux)
   3. *Sveglia & Qualità del Sonno* (gestione multi-sveglia sincronizzata + **Widget dedicato "Qualità del Sonno"** su `sleep_session` settimanale/mensile)
-  4. *Sistema, Rete & Taratura* (**slider setup sensori in range**: luminosità `10–50 lux`, ultrasuoni `5–20 cm`, tono buzzer `600–2400 Hz` + selettore melodie `classic`/`chime`/`arpeggio`/`urgent`/`zen`, tempo spegnimento OLED `1–5 min`; gestione reti Wi-Fi `wifi/set`, polarità Hall/IR a caldo, recovery orologio, buffer offline, Soft Reset)
+  4. *Sistema, Rete & Taratura* (**slider setup sensori in range**: luminosità `10–50 lux`, ultrasuoni `5–20 cm`, tono buzzer `600–2400 Hz` + selettore melodie `classic`/`chime`/`arpeggio`/`urgent`/`zen`, tempo spegnimento OLED `1–5 min`; gestione reti Wi-Fi `wifi/set`, polarità IR a caldo, sync orario, Soft Reset)
 - **5.4 — Collaudo E2E:** verifica hardware completa di tutti i flussi (1/2/3 click, Hall riapertura forzata, ultrasuoni pre/post timer, blackout + auto-riallineamento lancette, Modalità Sonno, offline/ACK su EMQX).

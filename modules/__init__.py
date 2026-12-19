@@ -1,25 +1,25 @@
-from modules.alarm_controller import AlarmController
-from modules.clock import Clock
-from modules.clock_sync import ClockSync
-from modules.config_manager import ConfigManager
-from modules.led_manager import LedManager
-from modules.net_manager import NetManager
-from modules.oled_menu import OledMenu
-from modules.sleep_controller import SleepController
-from modules.sportello import Sportello
-from modules.stats_buffer import StatsBuffer
-from modules.zen_controller import ZenController
+_EXPORTS = {
+    "AlarmController": "modules.alarm_controller",
+    "Clock": "modules.clock",
+    "ClockSync": "modules.clock_sync",
+    "ConfigManager": "modules.config_manager",
+    "LedManager": "modules.led_manager",
+    "NetManager": "modules.net_manager",
+    "OledMenu": "modules.oled_menu",
+    "SleepController": "modules.sleep_controller",
+    "Sportello": "modules.sportello",
+    "StatsBuffer": "modules.stats_buffer",
+    "ZenController": "modules.zen_controller",
+}
 
-__all__ = [
-    "AlarmController",
-    "Clock",
-    "ClockSync",
-    "ConfigManager",
-    "LedManager",
-    "NetManager",
-    "OledMenu",
-    "SleepController",
-    "Sportello",
-    "StatsBuffer",
-    "ZenController",
-]
+__all__ = list(_EXPORTS.keys())
+
+
+def __getattr__(name):
+    mod_path = _EXPORTS.get(name)
+    if mod_path is None:
+        raise AttributeError(name)
+    mod = __import__(mod_path, None, None, (name,))
+    val = getattr(mod, name)
+    globals()[name] = val
+    return val

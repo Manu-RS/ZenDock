@@ -6,42 +6,56 @@ from test import config
 
 class ServoTest(SensorTest):
 
-    name = "Servo (Servomotore)"
+    name = "Servo (Servomotore + Auto-Release PWM)"
 
     # Configura pin e ritardo tra le posizioni di test del servomotore
-    def __init__(self, pin=config.PIN_SERVO, step_delay_ms=600):
+    def __init__(self, pin=config.PIN_SERVO, step_delay_ms=700, auto_release_ms=Servo.DEFAULT_RELEASE_MS):
         self._pin = pin
         self._step_delay_ms = step_delay_ms
+        self._auto_release_ms = auto_release_ms
         self._servo = None
 
-    # Inizializza il servomotore in posizione centrale (90°)
+    # Inizializza il servomotore in posizione centrale (90°) con auto-release PWM attivo
     def setup(self):
-        self._servo = Servo(self._pin, initial_degree=90)
+        self._servo = Servo(
+            self._pin,
+            initial_degree=90,
+            auto_release_ms=self._auto_release_ms,
+        )
+
+    # Attende il completamento dell'auto-release PWM eseguendo update() in polling
+    def _wait_release(self):
+        elapsed = 0
+        while elapsed < self._step_delay_ms:
+            self._servo.update()
+            sleep_ms(20)
+            elapsed += 20
 
     # Esegue una sequenza di movimento su 0°, 90°, 180°, incremento relativo e ritorno a 90°
     def run_once(self):
         print("1. Spostamento a 0° (min)...")
         self._servo.move_to_min()
-        print(f"   Angolo attuale: {self._servo.get_degree()}°")
-        sleep_ms(self._step_delay_ms)
+        self._wait_release()
+        print(f"   Angolo: {self._servo.get_degree()}° | PWM attivo: {self._servo.is_energized()}")
 
         print("2. Spostamento a 90° (centro)...")
         self._servo.move_center()
-        print(f"   Angolo attuale: {self._servo.get_degree()}°")
-        sleep_ms(self._step_delay_ms)
+        self._wait_release()
+        print(f"   Angolo: {self._servo.get_degree()}° | PWM attivo: {self._servo.is_energized()}")
 
         print("3. Spostamento a 180° (max)...")
         self._servo.move_to_max()
-        print(f"   Angolo attuale: {self._servo.get_degree()}°")
-        sleep_ms(self._step_delay_ms)
+        self._wait_release()
+        print(f"   Angolo: {self._servo.get_degree()}° | PWM attivo: {self._servo.is_energized()}")
 
         print("4. Spostamento relativo di -45° e ritorno al centro...")
         self._servo.move_by(-45)
-        print(f"   Angolo attuale: {self._servo.get_degree()}°")
-        sleep_ms(self._step_delay_ms)
+        self._wait_release()
+        print(f"   Angolo: {self._servo.get_degree()}° | PWM attivo: {self._servo.is_energized()}")
 
         self._servo.move_center()
-        print(f"   Angolo finale: {self._servo.get_degree()}°")
+        self._wait_release()
+        print(f"   Angolo finale: {self._servo.get_degree()}° | PWM attivo: {self._servo.is_energized()}")
         return self._servo.get_degree()
 
     # Esegue la sequenza del servo una volta (o in ciclo se repeat=True)

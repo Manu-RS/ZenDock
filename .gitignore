@@ -15,3 +15,17 @@ Thumbs.db
 # Altro
 .venv/
 .idea/
+
+# Configurazioni runtime locali e credenziali Wi-Fi
+wifi.json
+config.json
+clock_state.json
+stats_buffer.jsonl
+
+# Dati persistenti locali Docker (mantiene i .gitkeep)
+docker/data/emqx/*
+!docker/data/emqx/.gitkeep
+docker/data/nodered/*
+!docker/data/nodered/.gitkeep
+docker/data/stats/*
+!docker/data/stats/.gitkeep

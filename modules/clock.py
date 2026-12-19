@@ -1,108 +1,220 @@
-import time
-from sensors import StepMotor
+from sensors.step_motor import StepMotor
+from tools.non_blocking_timer import NonBlockingTimer
+
 
 class Clock:
 
     GEAR_RATIO = 3.75
     MINUTES_PER_CYCLE = 720
     MIN_TEST_DELAY = 0.002
+    TEST_BATCH_STEPS = 64
 
-    # Inizializza l'orologio analogico motorizzato con rapporto di riduzione meccanico
+    # Inizializza l'orologio analogico motorizzato non bloccante con rapporto di riduzione meccanico
     def __init__(self, pins, delay=0.05, half_step=False):
-        self._delay = delay
-        self._half_step = half_step
-        self._motor = StepMotor(pins, delay=delay, half_step=half_step)
+        if isinstance(pins, StepMotor):
+            self._motor = pins
+            self._delay = self._motor.get_speed()
+            self._half_step = self._motor.get_steps_per_rev() == StepMotor.HALF_STEPS_PER_REV
+        else:
+            self._delay = float(delay)
+            self._half_step = bool(half_step)
+            self._motor = StepMotor(pins, delay=self._delay, half_step=self._half_step)
 
-        steps_per_rev = (
-            StepMotor.HALF_STEPS_PER_REV if half_step else StepMotor.FULL_STEPS_PER_REV
-        )
-        self._steps_per_minute = (steps_per_rev * self.GEAR_RATIO) / 60.0
+        self._steps_per_minute = (self._motor.get_steps_per_rev() * self.GEAR_RATIO) / 60.0
 
-        # Stato interno: tempo attuale in minuti (0 - 719, formato 12 ore)
+        # Stato interno: posizione fisica reale e target in minuti (0 - 719, formato 12 ore)
         self._current_minutes = 0.0
+        self._target_minutes = 0.0
         # Accumulatore per non perdere frazioni di passo nei piccoli avanzamenti
         self._step_remainder = 0.0
+        self._last_motor_pos = self._motor.get_position_steps()
 
-    # Imposta l'orario attuale senza muovere le lancette (calibrazione punto zero)
-    def set_time(self, hours, minutes):
+        # Stato della modalita test non bloccante
+        self._test_phase = None
+        self._test_timer = NonBlockingTimer(0, periodic=False)
+        self._test_original_delay = self._delay
+        self._test_start_pos = 0
+
+    # Sincronizza la posizione meccanica stimata con i passi fisicamente eseguiti dallo stepper
+    def _sync_position_from_motor(self):
+        now_pos = self._motor.get_position_steps()
+        delta_steps = now_pos - self._last_motor_pos
+        if delta_steps != 0:
+            self._last_motor_pos = now_pos
+            if self._test_phase is None:
+                self._current_minutes = (
+                    self._current_minutes + (delta_steps / self._steps_per_minute)
+                ) % self.MINUTES_PER_CYCLE
+
+    # Interrompe la modalita test se attiva ripristinando la velocita originale
+    def _cancel_test_mode(self):
+        if self._test_phase is not None:
+            self._test_phase = None
+            self._test_timer.stop()
+            self._motor.stop(turn_off=True)
+            self._motor.set_speed(self._test_original_delay)
+            self._delay = self._test_original_delay
+            self._last_motor_pos = self._motor.get_position_steps()
+
+    # Imposta l'orario attuale senza muovere le lancette (calibrazione punto zero / recovery)
+    def set_time(self, hours, minutes, step_remainder=0.0):
         if not (0 <= minutes < 60):
             raise ValueError("Minutes must be in range [0; 59].")
 
+        self._cancel_test_mode()
+        self._motor.stop(turn_off=True)
+        self._last_motor_pos = self._motor.get_position_steps()
         self._current_minutes = float((hours % 12) * 60 + minutes)
-        self._step_remainder = 0.0
-        print(f"Orologio calibrato alle {hours % 12 or 12:02d}:{minutes:02d}")
+        self._target_minutes = self._current_minutes
+        self._step_remainder = float(step_remainder)
+
+    # Ripristina lo stato meccanico salvato in flash (minuti 0..719 e resto passi)
+    def set_mechanical_state(self, total_minutes, step_remainder=0.0):
+        self._cancel_test_mode()
+        self._motor.stop(turn_off=True)
+        self._last_motor_pos = self._motor.get_position_steps()
+        self._current_minutes = float(total_minutes) % self.MINUTES_PER_CYCLE
+        self._target_minutes = self._current_minutes
+        self._step_remainder = float(step_remainder)
+
+    # Restituisce lo stato meccanico corrente (minuti_12h, step_remainder) per persistenza flash
+    def get_mechanical_state(self):
+        self._sync_position_from_motor()
+        total_min = int(round(self._current_minutes)) % self.MINUTES_PER_CYCLE
+        return (total_min, self._step_remainder)
 
     # Restituisce l'orario corrente delle lancette come tupla (ore_12h, minuti)
     def get_time(self):
+        self._sync_position_from_motor()
         total_min = int(round(self._current_minutes)) % self.MINUTES_PER_CYCLE
         hours = total_min // 60
         minutes = total_min % 60
         return (12 if hours == 0 else hours, minutes)
+
+    # Restituisce la posizione meccanica attuale in minuti (0.0 .. <720.0)
+    def get_total_minutes(self):
+        self._sync_position_from_motor()
+        return self._current_minutes
+
+    # Restituisce il resto frazionario accumulato dei passi
+    def get_step_remainder(self):
+        return self._step_remainder
 
     # Restituisce l'orario corrente formattato come stringa 'HH:MM'
     def get_formatted_time(self):
         hours, minutes = self.get_time()
         return f"{hours:02d}:{minutes:02d}"
 
-    # Sposta le lancette in avanti o indietro di una quantità relativa
+    # Schedula lo spostamento non bloccante delle lancette di una quantita relativa
     def move_by(self, hours=0, minutes=0, seconds=0):
+        self._cancel_test_mode()
+        self._sync_position_from_motor()
+
         total_minutes = (hours * 60) + minutes + (seconds / 60.0)
         exact_steps = (total_minutes * self._steps_per_minute) + self._step_remainder
 
         steps_to_move = int(exact_steps)
         self._step_remainder = exact_steps - steps_to_move
+        self._target_minutes = (self._target_minutes + total_minutes) % self.MINUTES_PER_CYCLE
 
         if steps_to_move != 0:
             direction = StepMotor.CW if steps_to_move > 0 else StepMotor.CCW
             self._motor.step(abs(steps_to_move), direction=direction, auto_off=True)
 
-        self._current_minutes = (self._current_minutes + total_minutes) % self.MINUTES_PER_CYCLE
-
-    # Fa avanzare l'orologio di un singolo minuto
+    # Fa avanzare l'orologio di un singolo minuto (non bloccante)
     def tick_minute(self):
         self.move_by(minutes=1)
 
-    # Sposta l'orologio all'orario indicato scegliendo il percorso più breve su 12 ore
+    # Sposta l'orologio all'orario indicato scegliendo il percorso piu breve su 12 ore (non bloccante)
     def smart_move_to(self, target_hours, target_minutes):
         if not (0 <= target_minutes < 60):
             raise ValueError("Target minutes must be in range [0; 59].")
 
-        target_total_minutes = (target_hours % 12) * 60 + target_minutes
+        self._cancel_test_mode()
+        self._sync_position_from_motor()
+        self._motor.stop(turn_off=False)
+        self._target_minutes = self._current_minutes
+
+        target_total_minutes = float((target_hours % 12) * 60 + target_minutes)
         diff = target_total_minutes - self._current_minutes
 
-        # Normalizza la differenza tra -360 e +360 minuti per il percorso più breve
-        if diff > 360:
+        # Normalizza la differenza tra -360 e +360 minuti per il percorso piu breve
+        if diff > 360.0:
             diff -= self.MINUTES_PER_CYCLE
-        elif diff < -360:
+        elif diff < -360.0:
             diff += self.MINUTES_PER_CYCLE
 
-        print(f"Spostamento intelligente: differenza di {diff:.1f} minuti.")
         self.move_by(minutes=diff)
 
-    # Imposta la velocità di movimento delle lancette (ritardo tra passi in secondi)
+    # Imposta la velocita di movimento delle lancette (ritardo tra passi in secondi)
     def set_speed(self, delay):
         self._motor.set_speed(delay)
-        self._delay = delay
+        self._delay = self._motor.get_speed()
 
-    # Testa il motore alla massima velocità per X secondi e torna alla posizione iniziale
+    # Avvia il test non bloccante a massima velocita per X secondi con ritorno alla posizione iniziale
     def test_mode(self, duration_sec):
-        print(f"Avvio test di {duration_sec} secondi a massima velocità...")
-        original_delay = self._delay
+        duration_ms = int(round(float(duration_sec) * 1000.0))
+        if duration_ms <= 0:
+            raise ValueError("duration_sec must be strictly positive.")
 
+        self._cancel_test_mode()
+        self._sync_position_from_motor()
+        self._motor.stop(turn_off=False)
+
+        self._test_original_delay = self._delay
+        self._test_start_pos = self._motor.get_position_steps()
         self._motor.set_speed(self.MIN_TEST_DELAY)
-        start_time = time.ticks_ms()
-        steps_taken = 0
+        self._delay = self._motor.get_speed()
 
-        while time.ticks_diff(time.ticks_ms(), start_time) < (duration_sec * 1000):
-            self._motor.step(1, direction=StepMotor.CW, auto_off=False)
-            steps_taken += 1
+        self._test_timer.set_interval(duration_ms)
+        self._test_timer.start()
+        self._test_phase = "forward"
+        self._motor.step(self.TEST_BATCH_STEPS, direction=StepMotor.CW, auto_off=False, replace=True)
 
-        self._motor.turn_off()
-        print(f"Test completato. Eseguiti {steps_taken} passi. Ritorno alla posizione iniziale...")
+    # Restituisce True se le lancette o la modalita test sono attualmente in movimento
+    def is_moving(self):
+        return self._motor.is_moving() or (self._test_phase is not None)
 
-        # Riavvolge esattamente i passi fatti in senso antiorario
-        self._motor.step(steps_taken, direction=StepMotor.CCW, auto_off=True)
+    # Arresta immediatamente il movimento preservando la posizione meccanica realmente raggiunta
+    def stop(self):
+        self._cancel_test_mode()
+        self._sync_position_from_motor()
+        self._motor.stop(turn_off=True)
+        self._target_minutes = self._current_minutes
 
-        # Ripristina la velocità originale
-        self._motor.set_speed(original_delay)
-        print("Test terminato, orario inalterato.")
+    # Aggiorna il motore passo-passo e la posizione meccanica nel loop principale (100% non bloccante)
+    def update(self):
+        if self._test_phase == "forward":
+            if self._test_timer.is_expired():
+                self._motor.stop(turn_off=False)
+                steps_taken = self._motor.get_position_steps() - self._test_start_pos
+                if steps_taken > 0:
+                    self._test_phase = "rewind"
+                    self._motor.step(steps_taken, direction=StepMotor.CCW, auto_off=True, replace=True)
+                else:
+                    self._cancel_test_mode()
+                return self.is_moving()
+
+            self._motor.update()
+            if self._motor.remaining_steps() < (self.TEST_BATCH_STEPS // 2):
+                self._motor.step(self.TEST_BATCH_STEPS, direction=StepMotor.CW, auto_off=False)
+            return True
+
+        if self._test_phase == "rewind":
+            self._motor.update()
+            if not self._motor.is_moving():
+                self._test_phase = None
+                self._motor.set_speed(self._test_original_delay)
+                self._delay = self._test_original_delay
+                self._last_motor_pos = self._motor.get_position_steps()
+                return False
+            return True
+
+        self._motor.update()
+        self._sync_position_from_motor()
+        return self._motor.is_moving()
+
+    # Arresta il motore e disalimenta le bobine
+    def deinit(self):
+        self.stop()
+        self._motor.deinit()

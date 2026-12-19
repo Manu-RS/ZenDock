@@ -1,5 +1,5 @@
-from machine import Pin, PWM, Timer
-from time import sleep_ms
+from machine import Pin, PWM
+from tools import NonBlockingTimer
 
 
 class Buzzer:
@@ -8,8 +8,12 @@ class Buzzer:
     MIN_FREQUENCY = 600
     MAX_FREQUENCY = 2400
     DEFAULT_DUTY = 512
+    MIN_DUTY = 0
+    MAX_DUTY = 1023
     DEFAULT_NOTE_MS = 200
     DEFAULT_PAUSE_MS = 30
+    DEFAULT_LOOP_PAUSE_MS = 400
+    DEFAULT_MELODY = "classic"
 
     # Set di melodie pre-programmate selezionabili anche da Dashboard Node-RED
     MELODIES = {
@@ -30,29 +34,54 @@ class Buzzer:
         "C6": 1047,
     }
 
-    # Inizializza il buzzer passivo sul pin PWM e prepara il timer asincrono
-    def __init__(self, pin, default_duty=DEFAULT_DUTY, default_freq=DEFAULT_FREQUENCY, timer_id=-1):
-        self._pwm = PWM(Pin(pin, Pin.OUT))
-        self._pwm.duty(0)
-        self._default_freq = default_freq
-        self._default_duty = default_duty
-        self._timer = Timer(timer_id)
+    # Inizializza il buzzer passivo sul pin PWM con coda toni/melodie 100% non bloccante
+    def __init__(
+        self,
+        pin,
+        default_duty=DEFAULT_DUTY,
+        default_freq=DEFAULT_FREQUENCY,
+        default_melody=DEFAULT_MELODY,
+        timer_id=-1,
+    ):
+        self._default_freq = self.DEFAULT_FREQUENCY
+        self._default_duty = self.DEFAULT_DUTY
+        self._default_melody = self.DEFAULT_MELODY
+        self.set_default_frequency(default_freq)
+        self.set_default_duty(default_duty)
+        self.set_default_melody(default_melody)
+
+        self._pin = pin if isinstance(pin, Pin) else Pin(pin, Pin.OUT)
+        self._pwm = PWM(self._pin, freq=self._default_freq, duty=0)
+
+        self._step_timer = NonBlockingTimer(0, periodic=False)
+        self._queue = []
+        self._loop = False
+        self._loop_pattern = None
+        self._playing = False
         self._muted = False
 
-    # Callback interna chiamata allo scadere del Timer
-    def _on_timer(self, timer):
-        self.stop()
-
-    # Converte il nome della nota (es. 'C4') o un intero nella frequenza in Hz
+    # Converte il nome della nota (es. 'A5') o un intero nella frequenza in Hz
     def _resolve_frequency(self, note):
         if isinstance(note, str):
             freq = self.NOTES.get(note.strip().upper())
             if freq is None:
                 raise ValueError(f"Unknown note: {note}")
             return freq
-        return int(note)
+        freq = int(note)
+        if freq < 0:
+            raise ValueError("Frequency must be non-negative.")
+        return freq
 
-    # Analizza una melodia in formato stringa (es. 'C4:200 E4:200 G4:400') o lista
+    # Valida un duty cycle PWM (0 - 1023)
+    def _validate_duty(self, duty):
+        val = int(duty)
+        if not (self.MIN_DUTY <= val <= self.MAX_DUTY):
+            raise ValueError(
+                f"Duty cycle must be in range [{self.MIN_DUTY}; {self.MAX_DUTY}]."
+            )
+        return val
+
+    # Analizza una melodia in formato stringa ('C4:200 E4:200') o lista di tuple/note
     def _parse_melody(self, melody, default_duration):
         if isinstance(melody, str):
             parsed = []
@@ -61,93 +90,229 @@ class Buzzer:
                     note_part, dur_part = token.split(":", 1)
                     parsed.append((note_part, int(dur_part)))
                 else:
-                    parsed.append((token, default_duration))
+                    parsed.append((token, int(default_duration)))
             return parsed
 
         parsed = []
         for item in melody:
             if isinstance(item, (tuple, list)):
-                parsed.append((item[0], item[1]))
+                parsed.append((item[0], int(item[1])))
             else:
-                parsed.append((item, default_duration))
+                parsed.append((item, int(default_duration)))
         return parsed
 
-    # Attiva o disattiva la modalità silenziosa senza alterare il resto del codice
+    # Avanza allo step successivo della coda (o ricarica il loop se attivo)
+    def _start_next_step(self):
+        while True:
+            if not self._queue:
+                if self._loop and self._loop_pattern:
+                    self._queue = list(self._loop_pattern)
+                else:
+                    self._pwm.duty(0)
+                    self._step_timer.stop()
+                    self._playing = False
+                    return False
+
+            freq, duration_ms, pwm_duty = self._queue.pop(0)
+            if duration_ms <= 0:
+                continue
+
+            if not self._muted and freq > 0 and pwm_duty > 0:
+                self._pwm.freq(freq)
+                self._pwm.duty(pwm_duty)
+            else:
+                self._pwm.duty(0)
+
+            self._step_timer.set_interval(duration_ms)
+            self._step_timer.start()
+            self._playing = True
+            return True
+
+    # Imposta la frequenza predefinita per toni/beep nel range ammesso (600 - 2400 Hz)
+    def set_default_frequency(self, freq_hz):
+        freq = int(freq_hz)
+        if not (self.MIN_FREQUENCY <= freq <= self.MAX_FREQUENCY):
+            raise ValueError(
+                f"Default frequency must be in range [{self.MIN_FREQUENCY}; {self.MAX_FREQUENCY}]."
+            )
+        self._default_freq = freq
+
+    # Restituisce la frequenza predefinita configurata in Hz
+    def get_default_frequency(self):
+        return self._default_freq
+
+    # Imposta il duty cycle predefinito del PWM (0 - 1023)
+    def set_default_duty(self, duty):
+        self._default_duty = self._validate_duty(duty)
+
+    # Restituisce il duty cycle predefinito configurato
+    def get_default_duty(self):
+        return self._default_duty
+
+    # Imposta la melodia predefinita scegliendo tra i preset di MELODIES
+    def set_default_melody(self, name):
+        key = str(name).strip().lower()
+        if key not in self.MELODIES:
+            raise ValueError(f"Unknown melody preset: {name}")
+        self._default_melody = key
+
+    # Restituisce il nome della melodia predefinita configurata
+    def get_default_melody(self):
+        return self._default_melody
+
+    # Attiva o disattiva la modalita silenziosa senza alterare il resto del codice
     def set_muted(self, muted):
         self._muted = bool(muted)
         if self._muted:
             self.stop()
 
-    # Restituisce True se il buzzer è attualmente silenziato
+    # Restituisce True se il buzzer e attualmente silenziato
     def is_muted(self):
         return self._muted
 
-    # Silenzia immediatamente il buzzer
+    # Restituisce True se un tono o una melodia e in riproduzione
+    def is_playing(self):
+        return self._playing
+
+    # Silenzia immediatamente il buzzer e svuota la coda non bloccante
     def stop(self):
+        self._queue = []
+        self._loop = False
+        self._loop_pattern = None
+        self._playing = False
+        self._step_timer.stop()
         self._pwm.duty(0)
 
-    # Riproduce un singolo tono in modo bloccante
-    def play_tone(self, duration_ms, frequency=None, duty=None):
+    # Accoda un singolo tono in modo 100% non bloccante (replace=True interrompe il suono corrente)
+    def play_tone(self, duration_ms, frequency=None, duty=None, replace=True):
+        duration = int(duration_ms)
+        if duration <= 0:
+            raise ValueError("Duration must be strictly positive.")
+
+        if replace:
+            self.stop()
+
         if self._muted:
             return
 
         freq = self._default_freq if frequency is None else self._resolve_frequency(frequency)
-        pwm_duty = self._default_duty if duty is None else duty
+        pwm_duty = self._default_duty if duty is None else self._validate_duty(duty)
+        self._queue.append((freq, duration, pwm_duty))
 
-        if freq > 0:
-            self._pwm.freq(freq)
-            self._pwm.duty(pwm_duty)
-        else:
-            self.stop()
+        if not self._playing:
+            self._start_next_step()
 
-        sleep_ms(duration_ms)
-        self.stop()
-
-    # Riproduce un singolo tono senza bloccare il programma tramite Timer
+    # Alias retrocompatibile di play_tone (ora 100% non bloccante via update())
     def play_tone_async(self, duration_ms, frequency=None, duty=None):
-        self._timer.deinit()
+        self.play_tone(duration_ms, frequency=frequency, duty=duty, replace=True)
+
+    # Accoda uno o piu beep brevi separati da pausa (es. feedback UI, Hall fault, telefono assente)
+    def play_beep(
+        self,
+        duration_ms=120,
+        count=1,
+        pause_ms=80,
+        frequency=None,
+        duty=None,
+        replace=True,
+    ):
+        duration = int(duration_ms)
+        beeps = int(count)
+        pause = int(pause_ms)
+        if duration <= 0 or beeps <= 0 or pause < 0:
+            raise ValueError("Invalid beep parameters.")
+
+        if replace:
+            self.stop()
+
         if self._muted:
             return
 
         freq = self._default_freq if frequency is None else self._resolve_frequency(frequency)
-        pwm_duty = self._default_duty if duty is None else duty
+        pwm_duty = self._default_duty if duty is None else self._validate_duty(duty)
 
-        if freq > 0:
-            self._pwm.freq(freq)
-            self._pwm.duty(pwm_duty)
-            self._timer.init(
-                mode=Timer.ONE_SHOT,
-                period=duration_ms,
-                callback=self._on_timer,
-            )
+        for idx in range(beeps):
+            self._queue.append((freq, duration, pwm_duty))
+            if pause > 0 and idx < beeps - 1:
+                self._queue.append((0, pause, 0))
+
+        if not self._playing:
+            self._start_next_step()
+
+    # Riproduce una melodia (preset MELODIES, stringa o lista) in modo 100% non bloccante
+    def play_melody(
+        self,
+        melody=None,
+        note_duration_ms=DEFAULT_NOTE_MS,
+        pause_ms=DEFAULT_PAUSE_MS,
+        duty=None,
+        loop=False,
+        loop_pause_ms=DEFAULT_LOOP_PAUSE_MS,
+        replace=True,
+    ):
+        if melody is None:
+            resolved_melody = self.MELODIES[self._default_melody]
+        elif isinstance(melody, str) and melody.strip().lower() in self.MELODIES:
+            resolved_melody = self.MELODIES[melody.strip().lower()]
         else:
+            resolved_melody = melody
+
+        pwm_duty = self._default_duty if duty is None else self._validate_duty(duty)
+        pause = int(pause_ms)
+        loop_pause = int(loop_pause_ms)
+        if pause < 0 or loop_pause < 0:
+            raise ValueError("Pause durations must be non-negative.")
+
+        raw_steps = self._parse_melody(resolved_melody, note_duration_ms)
+        steps = []
+        total = len(raw_steps)
+        for idx, (note, duration) in enumerate(raw_steps):
+            freq = self._resolve_frequency(note)
+            dur = int(duration)
+            if dur <= 0:
+                continue
+            steps.append((freq, dur, pwm_duty if freq > 0 else 0))
+
+            # Aggiunge una breve separazione tra note sonore consecutive senza alterare le pause REST
+            if pause > 0 and freq > 0 and idx < total - 1:
+                next_freq = self._resolve_frequency(raw_steps[idx + 1][0])
+                if next_freq > 0:
+                    steps.append((0, pause, 0))
+
+        if replace:
             self.stop()
 
-    # Riproduce una melodia da stringa ('C4:200 E4:200'), lista di tuple o lista di note
-    def play_melody(self, melody, note_duration_ms=DEFAULT_NOTE_MS, pause_ms=DEFAULT_PAUSE_MS, duty=None):
-        if self._muted:
+        if self._muted or not steps:
             return
 
-        pwm_duty = self._default_duty if duty is None else duty
-        steps = self._parse_melody(melody, note_duration_ms)
+        if loop:
+            pattern = list(steps)
+            if loop_pause > 0:
+                pattern.append((0, loop_pause, 0))
+            self._loop = True
+            self._loop_pattern = pattern
+            self._queue.extend(pattern)
+        else:
+            self._queue.extend(steps)
 
-        for note, duration in steps:
-            freq = self._resolve_frequency(note)
+        if not self._playing:
+            self._start_next_step()
 
-            if freq == 0:
-                self.stop()
-            else:
-                self._pwm.freq(freq)
-                self._pwm.duty(pwm_duty)
+    # Avanza la coda toni/melodie nel loop principale; restituisce True mentre sta suonando
+    def update(self):
+        if not self._playing:
+            return False
 
-            sleep_ms(duration)
+        if self._muted:
             self.stop()
+            return False
 
-            if pause_ms > 0:
-                sleep_ms(pause_ms)
+        if self._step_timer.is_expired():
+            return self._start_next_step()
 
-    # Ferma il suono e rilascia Timer e PWM
+        return True
+
+    # Ferma il suono e rilascia la risorsa PWM
     def deinit(self):
-        self._timer.deinit()
         self.stop()
         self._pwm.deinit()
