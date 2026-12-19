@@ -87,7 +87,7 @@
 | 6 | `HallSensor` (`GPIO 23`) | OK | Polarità fisica confermata: **`1 = chiuso`**, **`0 = aperto`** → default aggiornato a **`active_low = False`**. |
 | 7 | `IrDock` (`GPIO 35/36`) | OK | Entrambi IR1 e IR2 riconoscono correttamente lo smartphone (`logic = "AND"`, `active_low = True`). |
 | 8 | `Led` (`GPIO 17`) | OK | Funzionante (PWM, fade, blink). |
-| 9 | `PirSensor` (`GPIO 39`) | Funzionante (in taratura software) | Rileva movimento ma i potenziometri non rispondono e il raggio è molto ampio: filtro software (`debounce_ms` + telemetria durata impulsi + `cooldown_ms`) in validazione tramite **Test 13 (`PirOledTest`)**. |
+| 9 | `PirSensor` (`GPIO 39`) | OK (filtro software tarato) | Impulsi da lontano durano `800–900 ms`, movimenti frontali fino a `3700 ms`: impostata **finestra di wake-up `1500 – 3700 ms`** (`min_pulse_ms=1500`, `max_pulse_ms=3700`) che scarta gli impulsi lontani e limita segnali bloccati alti; validato insieme al risveglio/reset tramite Encoder nel **Test 13 (`PirOledTest`)**. |
 | 10 | `Servo` / `Sportello` (`GPIO 13`) | OK | Angoli meccanici confermati: **`10° = aperto`**, **`180° = chiuso`**. |
 | 11 | `StepMotor` (`25/26/27/14`) | OK | Funzionante. |
 | 12 | `Ultrasonic` (`TRIG 18 / ECHO 34`) | OK | Calibrato bene; soglia default riconoscimento mano impostata a **`10.0 cm`**. |
@@ -313,7 +313,7 @@ flowchart TD
 
 ### Macro-Fase 2 — Driver Sensori Hardware (`sensors/`) — COMPLETATA & COLLAUDATA
 - **2.1 — Bus I2C (`gy2561.py`, `mpu6050.py`):** driver TSL2561 (`0x39`, default `15 lux` / isteresi `5 lux`, range `10–50 lux`) + `HysteresisSwitch`; driver MPU-6050 (`0x68`, Shake `0.8 g`, Tamper `0.45 g`).
-- **2.2 — Ingressi Digitali Polling/Debounce (`hall_sensor.py`, `ir_dock.py`, `pir_sensor.py`):** polling + `Debouncer` (`HallSensor` con `active_low=False`, `IrDock` con `AND`/`active_low=True`, `PirSensor` con taratura trimmer hardware su `GPIO 39`).
+- **2.2 — Ingressi Digitali Polling/Debounce (`hall_sensor.py`, `ir_dock.py`, `pir_sensor.py`):** polling + `Debouncer` (`HallSensor` con `active_low=False`, `IrDock` con `AND`/`active_low=True`, `PirSensor` su `GPIO 39` con finestra di wake-up `1500–3700 ms` anti-falsi trigger lontani).
 - **2.3 — Temporizzati & Protocollo (`dht22.py`, `ultrasonic.py`):** wrapper robusto `dht.DHT22` su `GPIO 4` con cache; driver `HC-SR04` (`GPIO 18`/`34`, timeout 12 ms + mediana, mano default `10 cm`, range `5–20 cm`).
 - **2.4 — Encoder Multi-Click & Soft Reset 7s (`rotary_encoder.py`):** ISR minimale solo interi su `CLK`/`DT` (`32`/`33`, polarità allineata `+1 CW / -1 CCW`); polling su `SW` (`19`) per **1/2/3 click** e **hold > 7s**.
 
