@@ -1,5 +1,5 @@
 from machine import Pin
-from tools import Debouncer
+from tools.debouncer import Debouncer
 
 
 class IrDock:

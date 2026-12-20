@@ -85,8 +85,9 @@ class ZenDockApp:
             "on_alarms_set": self.alarm_controller.sync_from_remote,
             "on_config_updated": self._apply_runtime_config,
             "on_cmd": self._handle_remote_cmd,
-        }, wlan=wlan, initial_delay_ms=0 if initial_ssid else 1500, initial_ssid=initial_ssid)
+        }, wlan=wlan, initial_delay_ms=0 if initial_ssid else 500, initial_ssid=initial_ssid)
 
+        gc.collect()
         self.oled_menu = OledMenu(self.oled, self.encoder, self.pir_sensor, self.gy2561, self.dht22, self.zen_controller, self.alarm_controller, self.sleep_controller, self.clock_sync, self.net_manager, cm)
         self._env_t = NonBlockingTimer(int(g("env_sample_min", 15)) * 60000, periodic=True, auto_start=True)
         self._gc_t = NonBlockingTimer(30000, periodic=True, auto_start=True)

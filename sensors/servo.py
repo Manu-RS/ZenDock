@@ -1,5 +1,5 @@
 from machine import Pin, PWM
-from tools import NonBlockingTimer
+from tools.non_blocking_timer import NonBlockingTimer
 
 
 class Servo:

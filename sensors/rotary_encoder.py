@@ -1,5 +1,6 @@
 from machine import Pin
-from tools import Debouncer, NonBlockingTimer
+from tools.debouncer import Debouncer
+from tools.non_blocking_timer import NonBlockingTimer
 
 
 class RotaryEncoder:

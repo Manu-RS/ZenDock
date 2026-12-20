@@ -440,7 +440,9 @@ class OledMenu:
             )
         else:
             known = self._net.get_available_known_networks() if self._net else []
-            self._page("WI-FI & EMQX", "Non connesso", "Reti note: %d" % len(known), "1x: Scansiona")
+            saved = self._cfg.get_public_wifi_info().get("ssids", []) if self._cfg else []
+            cnt = len(known) if known else len(saved)
+            self._page("WI-FI & EMQX", "Non connesso", "Reti note: %d" % cnt, "1x: Scansiona")
 
     def _render_clock_recovery(self):
         if self._sub == "clock_menu":

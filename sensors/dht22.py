@@ -1,6 +1,6 @@
 import dht
 from machine import Pin
-from tools import NonBlockingTimer
+from tools.non_blocking_timer import NonBlockingTimer
 
 
 class Dht22Sensor:

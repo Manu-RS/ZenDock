@@ -1,4 +1,5 @@
-from tools import HysteresisSwitch, NonBlockingTimer
+from tools.hysteresis_switch import HysteresisSwitch
+from tools.non_blocking_timer import NonBlockingTimer
 
 
 class Gy2561:

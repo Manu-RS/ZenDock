@@ -1,6 +1,6 @@
 import math
 import struct
-from tools import NonBlockingTimer
+from tools.non_blocking_timer import NonBlockingTimer
 
 
 class Mpu6050:

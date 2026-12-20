@@ -1,6 +1,6 @@
 from machine import Pin, time_pulse_us
 from time import sleep_us
-from tools import NonBlockingTimer
+from tools.non_blocking_timer import NonBlockingTimer
 
 
 class Ultrasonic:

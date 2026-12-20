@@ -494,5 +494,104 @@ class TestNetManager(unittest.TestCase):
                 sys.modules["network"] = prev
 
 
+class _FakeSock:
+
+    def __init__(self, rx_bytes=b""):
+        self.rx = bytearray(rx_bytes)
+        self.tx = bytearray()
+        self.timeouts = []
+        self.closed = False
+
+    def settimeout(self, t):
+        self.timeouts.append(t)
+
+    def send(self, data):
+        b = bytes(data)
+        self.tx.extend(b)
+        return len(b)
+
+    def recv(self, n):
+        if not self.rx:
+            return b""
+        chunk = bytes(self.rx[:n])
+        del self.rx[:n]
+        return chunk
+
+    def close(self):
+        self.closed = True
+
+
+class TestMiniMQTT(unittest.TestCase):
+
+    def test_connect_subscribe_many_retained_pub_and_large_publish(self):
+        import modules.net_manager as nm
+        from modules.net_manager import _MiniMQTT
+
+        # Simula broker: CONNACK OK + retained PUBLISH prima del SUBACK + SUBACK + QoS1 PUBLISH
+        connack = b"\x20\x02\x00\x00"
+        t_sync = b"zendock/time/sync"
+        p_sync = b'{"epoch":1797516500,"tz_offset_s":3600}'
+        ret_pub = b"\x31" + _MiniMQTT._enc_len(2 + len(t_sync) + len(p_sync)) + (
+            len(t_sync).to_bytes(2, "big") + t_sync + p_sync
+        )
+        suback = b"\x90\x04\x00\x01\x00\x00"
+        t_cmd = b"zendock/cmd"
+        p_cmd = b'{"cmd":"sync_now"}'
+        qos1_pub = b"\x32" + _MiniMQTT._enc_len(2 + len(t_cmd) + 2 + len(p_cmd)) + (
+            len(t_cmd).to_bytes(2, "big") + t_cmd + b"\x00\x07" + p_cmd
+        )
+
+        sock = _FakeSock(connack + ret_pub + suback + qos1_pub)
+        received = []
+        c = _MiniMQTT("zendock-esp32", "192.168.1.7", port=1883, keepalive=60)
+        c.set_last_will(b"zendock/status/lwt", b"offline", retain=True, qos=1)
+        c.set_callback(lambda t, m: received.append((t, m)))
+
+        c.connect(clean_session=True, timeout=3, sock=sock)
+        self.assertEqual(sock.tx[0], 0x10)
+        self.assertIn(b"\x00\x04MQTT\x04", bytes(sock.tx))
+        self.assertIn(b"zendock/status/lwt", bytes(sock.tx))
+        self.assertIn(3, sock.timeouts)
+
+        sock.tx.clear()
+        c.subscribe_many([b"zendock/time/sync", b"zendock/cmd"], qos=0)
+        self.assertEqual(sock.tx[0], 0x82)
+        self.assertIn(b"zendock/time/sync", bytes(sock.tx))
+        self.assertIn(b"zendock/cmd", bytes(sock.tx))
+        # Il PUBLISH retained arrivato prima del SUBACK e' accodato in _rxq
+        self.assertEqual(len(received), 0)
+
+        # check_msg drena prima _rxq e poi legge dal socket (e manda PUBACK per QoS1)
+        orig_select = nm.select.select
+        nm.select.select = lambda r, w, e, t: (r if sock.rx else [], [], [])
+        try:
+            self.assertEqual(c.check_msg(), 0x31)
+            self.assertEqual(received[0], (t_sync, p_sync))
+            sock.tx.clear()
+            self.assertEqual(c.check_msg(), 0x32)
+            self.assertEqual(received[1], (t_cmd, p_cmd))
+            # Verifica PUBACK per pid=0x0007
+            self.assertEqual(bytes(sock.tx), b"\x40\x02\x00\x07")
+            self.assertIsNone(c.check_msg())
+        finally:
+            nm.select.select = orig_select
+
+        # Publish payload > 127 B (varint 2 byte) + ping + disconnect
+        sock.tx.clear()
+        big_payload = b"x" * 200
+        c.publish(b"zendock/telemetry", big_payload, retain=True, qos=0)
+        self.assertEqual(sock.tx[0], 0x31)
+        self.assertIn(big_payload, bytes(sock.tx))
+
+        sock.tx.clear()
+        c.ping()
+        self.assertEqual(bytes(sock.tx), b"\xc0\x00")
+
+        sock.tx.clear()
+        c.disconnect()
+        self.assertEqual(bytes(sock.tx), b"\xe0\x00")
+        self.assertTrue(sock.closed)
+
+
 if __name__ == "__main__":
     unittest.main()
