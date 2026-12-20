@@ -10,7 +10,7 @@ class Clock:
     TEST_BATCH_STEPS = 64
 
     # Inizializza l'orologio analogico motorizzato non bloccante con rapporto di riduzione meccanico
-    def __init__(self, pins, delay=0.05, half_step=False):
+    def __init__(self, pins, delay=0.05, half_step=False, invert_direction=True):
         if isinstance(pins, StepMotor):
             self._motor = pins
             self._delay = self._motor.get_speed()
@@ -20,6 +20,7 @@ class Clock:
             self._half_step = bool(half_step)
             self._motor = StepMotor(pins, delay=self._delay, half_step=self._half_step)
 
+        self._dir_sign = -1 if invert_direction else 1
         self._steps_per_minute = (self._motor.get_steps_per_rev() * self.GEAR_RATIO) / 60.0
 
         # Stato interno: posizione fisica reale e target in minuti (0 - 719, formato 12 ore)
@@ -38,7 +39,7 @@ class Clock:
     # Sincronizza la posizione meccanica stimata con i passi fisicamente eseguiti dallo stepper
     def _sync_position_from_motor(self):
         now_pos = self._motor.get_position_steps()
-        delta_steps = now_pos - self._last_motor_pos
+        delta_steps = (now_pos - self._last_motor_pos) * self._dir_sign
         if delta_steps != 0:
             self._last_motor_pos = now_pos
             if self._test_phase is None:
@@ -118,7 +119,7 @@ class Clock:
         self._target_minutes = (self._target_minutes + total_minutes) % self.MINUTES_PER_CYCLE
 
         if steps_to_move != 0:
-            direction = StepMotor.CW if steps_to_move > 0 else StepMotor.CCW
+            direction = StepMotor.CW if (steps_to_move * self._dir_sign) > 0 else StepMotor.CCW
             self._motor.step(abs(steps_to_move), direction=direction, auto_off=True)
 
     # Fa avanzare l'orologio di un singolo minuto (non bloccante)
@@ -169,7 +170,8 @@ class Clock:
         self._test_timer.set_interval(duration_ms)
         self._test_timer.start()
         self._test_phase = "forward"
-        self._motor.step(self.TEST_BATCH_STEPS, direction=StepMotor.CW, auto_off=False, replace=True)
+        fwd_dir = StepMotor.CW if self._dir_sign > 0 else StepMotor.CCW
+        self._motor.step(self.TEST_BATCH_STEPS, direction=fwd_dir, auto_off=False, replace=True)
 
     # Restituisce True se le lancette o la modalita test sono attualmente in movimento
     def is_moving(self):
@@ -185,19 +187,21 @@ class Clock:
     # Aggiorna il motore passo-passo e la posizione meccanica nel loop principale (100% non bloccante)
     def update(self):
         if self._test_phase == "forward":
+            fwd_dir = StepMotor.CW if self._dir_sign > 0 else StepMotor.CCW
+            rev_dir = StepMotor.CCW if self._dir_sign > 0 else StepMotor.CW
             if self._test_timer.is_expired():
                 self._motor.stop(turn_off=False)
-                steps_taken = self._motor.get_position_steps() - self._test_start_pos
+                steps_taken = (self._motor.get_position_steps() - self._test_start_pos) * self._dir_sign
                 if steps_taken > 0:
                     self._test_phase = "rewind"
-                    self._motor.step(steps_taken, direction=StepMotor.CCW, auto_off=True, replace=True)
+                    self._motor.step(steps_taken, direction=rev_dir, auto_off=True, replace=True)
                 else:
                     self._cancel_test_mode()
                 return self.is_moving()
 
             self._motor.update()
             if self._motor.remaining_steps() < (self.TEST_BATCH_STEPS // 2):
-                self._motor.step(self.TEST_BATCH_STEPS, direction=StepMotor.CW, auto_off=False)
+                self._motor.step(self.TEST_BATCH_STEPS, direction=fwd_dir, auto_off=False)
             return True
 
         if self._test_phase == "rewind":

@@ -513,6 +513,132 @@ class TestOledMenuAndAppIntegration(unittest.TestCase):
         rendered = " ".join(t[0] for t in self.oled.last_frame_texts)
         self.assertIn("SOFT RESET", rendered)
 
+    def test_two_step_hh_mm_selectors_hours_then_minutes(self):
+        # 1. Nuova Sveglia (SCREEN_ALARM = 2 -> alarm_menu -> "+ Nuova Sveglia" indice 2)
+        self.enc.push_delta(2)
+        self.ui.update()
+        self.enc.push_clicks(1)  # entra in alarm_menu
+        self.ui.update()
+        self.enc.push_delta(2)  # seleziona "+ Nuova Sveglia"
+        self.ui.update()
+        self.enc.push_clicks(1)  # entra in alarm_add (parte da 14:25, campo ORE=0)
+        self.ui.update()
+        self.assertEqual(self.ui.get_sub_state(), "alarm_add")
+        self.assertEqual(self.ui.get_edit_field(), 0)
+        rendered_h = " ".join(t[0] for t in self.oled.last_frame_texts)
+        self.assertIn("[14]: 25", rendered_h)
+
+        # Modifica ore (+2 -> 16), 1x -> passa ai minuti
+        self.enc.push_delta(2)
+        self.ui.update()
+        self.enc.push_clicks(1)
+        self.ui.update()
+        self.assertEqual(self.ui.get_edit_field(), 1)
+        rendered_m = " ".join(t[0] for t in self.oled.last_frame_texts)
+        self.assertIn("16 :[25]", rendered_m)
+
+        # 2x click dai minuti torna alle ore senza uscire
+        self.enc.push_clicks(2)
+        self.ui.update()
+        self.assertEqual(self.ui.get_sub_state(), "alarm_add")
+        self.assertEqual(self.ui.get_edit_field(), 0)
+
+        # Corregge ore (-1 -> 15), 1x -> minuti, +40 (wrap 60 senza cambiare ora -> 05), 1x -> salva 15:05
+        self.enc.push_delta(-1)
+        self.ui.update()
+        self.enc.push_clicks(1)
+        self.ui.update()
+        self.enc.push_delta(40)
+        self.ui.update()
+        self.enc.push_clicks(1)
+        self.ui.update()
+        self.assertEqual(self.ui.get_sub_state(), "alarm_menu")
+        alarms = self.alarm.get_alarms()
+        self.assertEqual(len(alarms), 1)
+        self.assertEqual((alarms[0]["hour"], alarms[0]["minute"]), (15, 5))
+
+        # 2. Modalita Sonno (alarm_menu item indice 1 -> sleep_setup, default 07:30)
+        self.enc.push_delta(-1)  # da indice 2 a indice 1 ("Modalita Sonno")
+        self.ui.update()
+        self.enc.push_clicks(1)
+        self.ui.update()
+        self.assertEqual(self.ui.get_sub_state(), "sleep_setup")
+        self.assertEqual(self.ui.get_edit_field(), 0)
+        self.enc.push_delta(1)  # ore 07 -> 08
+        self.ui.update()
+        self.enc.push_clicks(1)  # passa ai minuti
+        self.ui.update()
+        self.assertEqual(self.ui.get_edit_field(), 1)
+        self.enc.push_delta(-15)  # minuti 30 -> 15
+        self.ui.update()
+        self.assertEqual(self.sleep.get_wake_time(), (8, 15))
+        # 2x torna alle ore, altro 2x annulla sleep_setup
+        self.enc.push_clicks(2)
+        self.ui.update()
+        self.assertEqual(self.ui.get_edit_field(), 0)
+        self.enc.push_clicks(2)
+        self.ui.update()
+        self.assertEqual(self.ui.get_sub_state(), "alarm_menu")
+        self.assertFalse(self.sleep.is_locked())
+
+        # Rientra in Modalita Sonno (ha mantenuto 08:15), 1x (ore) + 1x (min) -> blocca
+        self.enc.push_clicks(1)
+        self.ui.update()
+        self.enc.push_clicks(1)
+        self.ui.update()
+        self.enc.push_clicks(1)
+        self.ui.update()
+        self.assertTrue(self.sleep.is_locked())
+        self.assertEqual(self.sleep.get_wake_time(), (8, 15))
+        # Sblocca con 3 click
+        self.enc.push_clicks(3)
+        self.ui.update()
+        self.assertFalse(self.sleep.is_locked())
+
+        # 3. Orario Logico (SCREEN_CLOCK = 4 -> clock_menu[0] -> clock_set_logical)
+        self.enc.push_delta(2)  # da SCREEN_ALARM (2) a SCREEN_CLOCK (4)
+        self.ui.update()
+        self.assertEqual(self.ui.get_current_screen(), OledMenu.SCREEN_CLOCK)
+        self.enc.push_clicks(1)  # entra in clock_menu
+        self.ui.update()
+        self.enc.push_clicks(1)  # seleziona "Orario Logico" (parte da 14:20)
+        self.ui.update()
+        self.assertEqual(self.ui.get_sub_state(), "clock_set_logical")
+        self.assertEqual(self.ui.get_edit_field(), 0)
+        self.enc.push_delta(10)  # 14 + 10 = 24 % 24 = 00
+        self.ui.update()
+        self.enc.push_clicks(1)  # passa ai minuti
+        self.ui.update()
+        self.enc.push_delta(-25)  # 20 - 25 = 55 (ora resta 00)
+        self.ui.update()
+        self.enc.push_clicks(1)  # salva 00:55
+        self.ui.update()
+        self.assertIsNone(self.ui.get_sub_state())
+        self.assertEqual(self.csync.get_logical_time(), (0, 55))
+
+        # 4. Recovery Meccanico (clock_menu[1] -> clock_set_mechanical, formato 12h)
+        self.clk.set_time(12, 10)
+        self.enc.push_clicks(1)  # entra in clock_menu
+        self.ui.update()
+        self.enc.push_delta(1)  # seleziona "Recovery Mecc."
+        self.ui.update()
+        self.enc.push_clicks(1)
+        self.ui.update()
+        self.assertEqual(self.ui.get_sub_state(), "clock_set_mechanical")
+        self.assertEqual(self.ui.get_edit_field(), 0)
+        rendered_mech = " ".join(t[0] for t in self.oled.last_frame_texts)
+        self.assertIn("[12]: 10", rendered_mech)
+        self.enc.push_delta(-1)  # 12 -> 11
+        self.ui.update()
+        self.enc.push_clicks(1)  # passa ai minuti
+        self.ui.update()
+        self.enc.push_delta(5)  # 10 -> 15
+        self.ui.update()
+        self.enc.push_clicks(1)  # conferma 11:15
+        self.ui.update()
+        self.assertIsNone(self.ui.get_sub_state())
+        self.assertEqual(self.csync.get_mechanical_time(), (11, 15))
+
     def test_main_module_imports_and_telemetry_schema(self):
         import main
 

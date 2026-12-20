@@ -36,7 +36,9 @@ class OledMenu:
         self._scr = 0
         self._sub = None
         self._cur = 0
-        self._edit = 450
+        self._eh = 7
+        self._em = 30
+        self._ef = 0
         self._on = True
         self._night = False
         self._dirty = True
@@ -70,6 +72,33 @@ class OledMenu:
 
     def get_sub_state(self):
         return self._sub
+
+    def get_edit_field(self):
+        return self._ef
+
+    def _start_time_edit(self, sub, h, m, h_mod=24):
+        self._eh = int(h) % h_mod
+        self._em = int(m) % 60
+        self._ef = 0
+        self._sub = sub
+
+    def _step_time_edit(self, d, c, h_mod=24):
+        if d:
+            if self._ef == 0:
+                self._eh = (self._eh + d) % h_mod
+            else:
+                self._em = (self._em + d) % 60
+        if c == 1:
+            if self._ef == 0:
+                self._ef = 1
+                return 0
+            return 1
+        if c >= 2:
+            if self._ef == 1:
+                self._ef = 0
+                return 0
+            return -1
+        return 0
 
     def wake_display(self):
         if not self._on:
@@ -154,11 +183,12 @@ class OledMenu:
                     self._alm.set_global_enabled(not self._alm.is_global_enabled())
                 elif k == "s":
                     self._slp.start_setup()
-                    self._sub = "sleep_setup"
+                    wh, wm = self._slp.get_wake_time()
+                    self._start_time_edit("sleep_setup", wh, wm, 24)
                 elif k == "a":
                     h, m = self._clk.get_logical_time() if self._clk else (7, 0)
-                    self._edit = ((h * 60 + m + 5) // 5 * 5) % 1440
-                    self._sub = "alarm_add"
+                    tot = ((h * 60 + m + 5) // 5 * 5) % 1440
+                    self._start_time_edit("alarm_add", tot // 60, tot % 60, 24)
                 elif k == "i":
                     if c >= 2:
                         self._alm.remove_alarm(sel[2])
@@ -172,23 +202,22 @@ class OledMenu:
             return
 
         if s == "alarm_add":
-            if d:
-                self._edit = (self._edit + d * 5) % 1440
-            if c == 1:
-                self._alm.upsert_alarm(self._edit // 60, self._edit % 60, enabled=True)
+            res = self._step_time_edit(d, c, 24)
+            if res == 1:
+                self._alm.upsert_alarm(self._eh, self._em, enabled=True)
                 self._sub = "alarm_menu"
-            elif c >= 2:
+            elif res == -1:
                 self._sub = "alarm_menu"
             self._dirty = True
             return
 
         if s == "sleep_setup":
-            if d:
-                self._slp.adjust_wake_time(d)
-            if c == 1:
+            res = self._step_time_edit(d, c, 24)
+            self._slp.set_wake_time(self._eh, self._em)
+            if res == 1:
                 self._slp.confirm_and_lock()
                 self._sub = None
-            elif c >= 2:
+            elif res == -1:
                 self._slp.cancel_setup()
                 self._sub = "alarm_menu"
             self._dirty = True
@@ -212,12 +241,10 @@ class OledMenu:
             if c == 1:
                 if self._cur == 0:
                     h, m = self._clk.get_logical_time()
-                    self._edit = (h * 60 + m) % 1440
-                    self._sub = "clock_set_logical"
+                    self._start_time_edit("clock_set_logical", h, m, 24)
                 elif self._cur == 1:
                     h, m = self._clk.get_mechanical_time()
-                    self._edit = ((h % 12) * 60 + m) % 720
-                    self._sub = "clock_set_mechanical"
+                    self._start_time_edit("clock_set_mechanical", h % 12, m, 12)
                 else:
                     self._sub = None
                     self._cur = 0
@@ -228,16 +255,15 @@ class OledMenu:
             return
 
         if s in ("clock_set_logical", "clock_set_mechanical"):
-            mod = 1440 if s == "clock_set_logical" else 720
-            if d:
-                self._edit = (self._edit + d) % mod
-            if c == 1:
-                if s == "clock_set_logical":
-                    self._clk.set_logical_time(self._edit // 60, self._edit % 60, 0)
+            is_log = s == "clock_set_logical"
+            res = self._step_time_edit(d, c, 24 if is_log else 12)
+            if res == 1:
+                if is_log:
+                    self._clk.set_logical_time(self._eh, self._em, 0)
                 else:
-                    self._clk.set_mechanical_time(self._edit // 60, self._edit % 60)
+                    self._clk.set_mechanical_time(self._eh, self._em)
                 self._sub = None
-            elif c >= 2:
+            elif res == -1:
                 self._sub = "clock_menu"
             self._dirty = True
 
@@ -361,6 +387,12 @@ class OledMenu:
         if l3:
             o.text(l3[:16], 0, 50, 1)
 
+    def _time_page(self, title, l1_h, l1_m, h, m, ok_lbl):
+        if self._ef == 0:
+            self._page(title, l1_h, "   [%02d]: %02d" % (h, m), "1x:Min  2x:Esci")
+        else:
+            self._page(title, l1_m, "    %02d :[%02d]" % (h, m), "1x:%s 2x:Ore" % ok_lbl)
+
     def _menu(self, title, labels):
         self._hdr(title)
         start = max(0, self._cur - 3)
@@ -418,10 +450,10 @@ class OledMenu:
         if self._sub == "alarm_menu":
             self._menu("MENU SVEGLIA", [x[1] for x in self._alarm_items()])
         elif self._sub == "alarm_add":
-            self._page("NUOVA SVEGLIA", "", "  > %02d:%02d <" % (self._edit // 60, self._edit % 60), "1x:Salva 2x:Esci")
+            self._time_page("NUOVA SVEGLIA", "Imposta ORE:", "Imposta MINUTI:", self._eh, self._em, "Salva")
         elif self._sub == "sleep_setup":
             wh, wm = self._slp.get_wake_time()
-            self._page("MODALITA SONNO", "Fine sonno alle:", "  > %02d:%02d <" % (wh, wm), "1x:Blocca 2x:No")
+            self._time_page("MODALITA SONNO", "Fine sonno ORE:", "Fine sonno MIN:", wh, wm, "Blocca")
         else:
             st = "ON" if (self._alm and self._alm.is_global_enabled()) else "OFF"
             cnt = self._alm.get_active_alarm_count() if self._alm else 0
@@ -448,10 +480,9 @@ class OledMenu:
         if self._sub == "clock_menu":
             self._menu("IMPOSTA ORA", ["Orario Logico", "Recovery Mecc.", "< Indietro"])
         elif self._sub == "clock_set_logical":
-            self._page("ORARIO LOGICO", "", "  > %02d:%02d <" % (self._edit // 60, self._edit % 60), "1x:Salva 2x:Esci")
+            self._time_page("ORARIO LOGICO", "Imposta ORE:", "Imposta MINUTI:", self._eh, self._em, "Salva")
         elif self._sub == "clock_set_mechanical":
-            h = self._edit // 60
-            self._page("RECOVERY LANC.", "Pos. lancette:", "  > %02d:%02d <" % (h or 12, self._edit % 60), "1x:Allinea 2x:No")
+            self._time_page("RECOVERY LANC.", "Lancette ORE:", "Lancette MIN:", self._eh or 12, self._em, "Allin.")
         else:
             ls = self._clk.get_formatted_logical_time() if self._clk else "--:--"
             ms = self._clk.get_formatted_mechanical_time() if self._clk else "--:--"

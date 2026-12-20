@@ -289,9 +289,9 @@ class TestStepMotorAndClock(unittest.TestCase):
         clk.set_time(12, 0)
         self.assertEqual(clk.get_time(), (12, 0))
 
-        # Da 12:00 a 11:55 -> percorso piu breve e -5 minuti (CCW = -640 passi)
+        # Da 12:00 a 11:55 -> percorso piu breve e -5 minuti (con rotazione invertita: +640 passi motor CW)
         clk.smart_move_to(11, 55)
-        self.assertEqual(clk._motor.get_signed_remaining_steps(), -640)
+        self.assertEqual(clk._motor.get_signed_remaining_steps(), 640)
 
         # Avanza a meta movimento (320 passi) -> verifica posizione live intermedia
         for _ in range(320):
@@ -305,6 +305,20 @@ class TestStepMotorAndClock(unittest.TestCase):
             CLOCK.advance(5)
         self.assertEqual(clk.get_time(), (11, 55))
         self.assertEqual(clk.get_formatted_time(), "11:55")
+
+        # Da 11:55 a 12:00 -> +5 minuti (con rotazione invertita: -640 passi motor CCW)
+        clk.smart_move_to(12, 0)
+        self.assertEqual(clk._motor.get_signed_remaining_steps(), -640)
+        while clk.is_moving():
+            clk.update()
+            CLOCK.advance(5)
+        self.assertEqual(clk.get_time(), (12, 0))
+
+        # Verifica anche flag invert_direction=False
+        clk_raw = Clock([FakePin(25), FakePin(26), FakePin(27), FakePin(14)], delay=0.005, invert_direction=False)
+        clk_raw.set_time(12, 0)
+        clk_raw.smart_move_to(11, 55)
+        self.assertEqual(clk_raw._motor.get_signed_remaining_steps(), -640)
 
     def test_clock_non_blocking_test_mode_returns_to_origin(self):
         pins = [FakePin(25), FakePin(26), FakePin(27), FakePin(14)]

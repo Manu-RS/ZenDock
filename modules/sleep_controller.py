@@ -77,6 +77,14 @@ class SleepController:
         self._wake_minute = total_min % 60
         return (self._wake_hour, self._wake_minute)
 
+    # Imposta esplicitamente l'orario di fine Modalita Sonno (ore 0..23, minuti 0..59)
+    def set_wake_time(self, hour, minute):
+        if self._state != self.STATE_SET_WAKE_TIME:
+            return (self._wake_hour, self._wake_minute)
+        self._wake_hour = int(hour) % 24
+        self._wake_minute = int(minute) % 60
+        return (self._wake_hour, self._wake_minute)
+
     # Conferma l'orario: imposta sveglia automatica, blocca il sistema e avvia la registrazione
     def confirm_and_lock(self):
         if self._state != self.STATE_SET_WAKE_TIME:
