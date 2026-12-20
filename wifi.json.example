@@ -1,0 +1,13 @@
+{
+  "networks": [
+    {
+      "ssid": "NOME_HOTSPOT_PC_O_WIFI",
+      "password": "PASSWORD_WIFI"
+    }
+  ],
+  "mqtt_broker": "192.168.1.7",
+  "mqtt_port": 1883,
+  "mqtt_user": "",
+  "mqtt_pass": "",
+  "client_id": "zendock-esp32"
+}

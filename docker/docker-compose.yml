@@ -1,0 +1,38 @@
+services:
+  emqx:
+    image: emqx/emqx:5.8
+    container_name: zendock-emqx
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "8083:8083"
+      - "18083:18083"
+    environment:
+      - EMQX_NAME=zendock
+      - EMQX_HOST=127.0.0.1
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
+    volumes:
+      - ./data/emqx:/opt/emqx/data
+
+  nodered:
+    build:
+      context: ./nodered
+      dockerfile: Dockerfile
+    container_name: zendock-nodered
+    restart: unless-stopped
+    depends_on:
+      emqx:
+        condition: service_healthy
+    ports:
+      - "1880:1880"
+    environment:
+      - TZ=Europe/Rome
+    volumes:
+      - ./data/nodered:/data
+      - ./nodered/settings.js:/data/settings.js:ro
+      - ./nodered/flows.json:/data/flows.json
+      - ./data/stats:/stats

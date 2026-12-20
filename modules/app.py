@@ -1,80 +1,76 @@
 import gc
 import machine
+import time
 from machine import Pin, SoftI2C
-
-from driver.ssd1306 import SSD1306_I2C
-from modules.alarm_controller import AlarmController
-from modules.clock import Clock
-from modules.clock_sync import ClockSync
-from modules.config_manager import ConfigManager
-from modules.led_manager import LedManager
-from modules.net_manager import NetManager
-from modules.oled_menu import OledMenu
-from modules.sleep_controller import SleepController
-from modules.sportello import Sportello
-from modules.stats_buffer import StatsBuffer
-from modules.zen_controller import ZenController
-from sensors.buzzer import Buzzer
-from sensors.dht22 import Dht22Sensor
-from sensors.gy2561 import Gy2561
-from sensors.hall_sensor import HallSensor
-from sensors.ir_dock import IrDock
-from sensors.led import Led
-from sensors.mpu6050 import Mpu6050
-from sensors.pir_sensor import PirSensor
-from sensors.rotary_encoder import RotaryEncoder
-from sensors.servo import Servo
-from sensors.step_motor import StepMotor
-from sensors.ultrasonic import Ultrasonic
-from tools.non_blocking_timer import NonBlockingTimer
 
 
 class ZenDockApp:
 
-    def __init__(self, wlan=None, reset_fn=None):
+    def __init__(self, wlan=None, reset_fn=None, initial_ssid=None):
+        from driver.ssd1306 import SSD1306_I2C
+        from modules.alarm_controller import AlarmController
+        from modules.clock import Clock
+        from modules.clock_sync import ClockSync
+        from modules.config_manager import ConfigManager
+        from modules.led_manager import LedManager
+        from modules.net_manager import NetManager
+        from modules.oled_menu import OledMenu
+        from modules.sleep_controller import SleepController
+        from modules.sportello import Sportello
+        from modules.stats_buffer import StatsBuffer
+        from modules.zen_controller import ZenController
+        from sensors.buzzer import Buzzer
+        from sensors.dht22 import Dht22Sensor
+        from sensors.gy2561 import Gy2561
+        from sensors.hall_sensor import HallSensor
+        from sensors.ir_dock import IrDock
+        from sensors.led import Led
+        from sensors.mpu6050 import Mpu6050
+        from sensors.pir_sensor import PirSensor
+        from sensors.rotary_encoder import RotaryEncoder
+        from sensors.servo import Servo
+        from sensors.step_motor import StepMotor
+        from sensors.ultrasonic import Ultrasonic
+        from tools.non_blocking_timer import NonBlockingTimer
+
         self._reset_fn = reset_fn if reset_fn is not None else getattr(machine, "reset", None)
         self._running = False
         self._rst_req = False
 
         cm = ConfigManager()
         cm.load_all()
+        g = cm.get
         self.config_manager = cm
         self.stats_buffer = StatsBuffer(cm)
 
-        print("[boot] I2C + OLED")
         self.i2c = SoftI2C(scl=Pin(22), sda=Pin(21), freq=400000)
         try:
             self.oled = SSD1306_I2C(128, 64, self.i2c, addr=0x3C)
         except Exception:
             self.oled = None
 
-        print("[boot] Sensori I2C/GPIO")
-        self.gy2561 = Gy2561(self.i2c, lux_night_threshold=cm.get("lux_night_threshold", 15.0), lux_hysteresis=cm.get("lux_hysteresis", 5.0))
+        self.gy2561 = Gy2561(self.i2c, lux_night_threshold=g("lux_night_threshold", 15.0), lux_hysteresis=g("lux_hysteresis", 5.0))
         self.gy2561.init_sensor()
-        self.mpu6050 = Mpu6050(self.i2c, shake_threshold_g=cm.get("shake_threshold_g", 0.8), tamper_threshold_g=cm.get("tamper_threshold_g", 0.45))
+        self.mpu6050 = Mpu6050(self.i2c, shake_threshold_g=g("shake_threshold_g", 0.8), tamper_threshold_g=g("tamper_threshold_g", 0.45))
         self.mpu6050.init_sensor()
 
         self.dht22 = Dht22Sensor(4)
-        self.hall_sensor = HallSensor(23, active_low=cm.get("hall_active_low", False))
-        self.ir_dock = IrDock(35, 36, logic=cm.get("ir_logic", "AND"), active_low=cm.get("ir_active_low", True))
+        self.hall_sensor = HallSensor(23, active_low=g("hall_active_low", False))
+        self.ir_dock = IrDock(35, 36, logic=g("ir_logic", "AND"), active_low=g("ir_active_low", True))
         self.pir_sensor = PirSensor(39)
-        self.ultrasonic = Ultrasonic(18, 34, hand_threshold_cm=cm.get("hand_distance_cm", 10.0))
+        self.ultrasonic = Ultrasonic(18, 34, hand_threshold_cm=g("hand_distance_cm", 10.0))
         self.encoder = RotaryEncoder(32, 33, 19)
 
-        print("[boot] Attuatori PWM")
         self.led = Led(17)
         self.led_manager = LedManager(self.led)
-        self.buzzer = Buzzer(16, default_duty=cm.get("buzzer_duty", 512), default_freq=cm.get("buzzer_freq_hz", 880), default_melody=cm.get("buzzer_melody", "classic"))
-        self.servo = Servo(13, initial_degree=cm.get("door_closed_deg", 180))
-        self.sportello = Sportello(self.servo, angolo_chiuso=cm.get("door_closed_deg", 180), angolo_aperto=cm.get("door_open_deg", 10), inizia_aperto=False, hall_sensor=self.hall_sensor, confirm_ms=cm.get("door_confirm_ms", 1500))
+        self.buzzer = Buzzer(16, default_duty=g("buzzer_duty", 512), default_freq=g("buzzer_freq_hz", 880), default_melody=g("buzzer_melody", "classic"))
+        self.servo = Servo(13, initial_degree=g("door_closed_deg", 180))
+        self.sportello = Sportello(self.servo, angolo_chiuso=g("door_closed_deg", 180), angolo_aperto=g("door_open_deg", 10), inizia_aperto=False, hall_sensor=self.hall_sensor, confirm_ms=g("door_confirm_ms", 1500))
 
-        print("[boot] Stepper + ClockSync")
         self.step_motor = StepMotor((25, 26, 27, 14), delay=0.005, half_step=False)
         self.clock = Clock(self.step_motor)
         self.clock_sync = ClockSync(self.clock, cm)
         self.clock_sync.load_from_flash()
-
-        print("[boot] Controller + Rete + UI")
 
         self.zen_controller = ZenController(self.sportello, self.hall_sensor, self.ir_dock, self.ultrasonic, self.buzzer, self.led_manager, cm, self.stats_buffer, clock_sync=self.clock_sync)
         self.alarm_controller = AlarmController(self.clock_sync, self.mpu6050, self.buzzer, self.led_manager, cm, self.stats_buffer)
@@ -83,22 +79,32 @@ class ZenDockApp:
 
         gc.collect()
         self.net_manager = NetManager(cm, self.stats_buffer, callbacks={
+            "on_wifi_connected": self._on_wifi_connected,
             "on_mqtt_connected": lambda: self.net_manager.publish_alarms_state(self.alarm_controller.get_sync_payload()),
             "on_time_sync": self.clock_sync.apply_time_sync_payload,
             "on_alarms_set": self.alarm_controller.sync_from_remote,
             "on_config_updated": self._apply_runtime_config,
             "on_cmd": self._handle_remote_cmd,
-        }, wlan=wlan)
+        }, wlan=wlan, initial_delay_ms=0 if initial_ssid else 1500, initial_ssid=initial_ssid)
 
         self.oled_menu = OledMenu(self.oled, self.encoder, self.pir_sensor, self.gy2561, self.dht22, self.zen_controller, self.alarm_controller, self.sleep_controller, self.clock_sync, self.net_manager, cm)
-        self._env_t = NonBlockingTimer(int(cm.get("env_sample_min", 15)) * 60000, periodic=True, auto_start=True)
+        self._env_t = NonBlockingTimer(int(g("env_sample_min", 15)) * 60000, periodic=True, auto_start=True)
         self._gc_t = NonBlockingTimer(30000, periodic=True, auto_start=True)
         gc.collect()
 
+    def _on_wifi_connected(self):
+        if not self.clock_sync.is_logical_valid():
+            try:
+                import ntptime
+                self.clock_sync.set_epoch(ntptime.time() + 946684800, tz_offset_s=3600)
+                print("[net] NTP:", self.clock_sync.get_formatted_logical_time())
+            except Exception as e:
+                print("[net] NTP err:", e)
+
     def _apply_runtime_config(self, app):
-        cm = self.config_manager
+        g = self.config_manager.get
         if "lux_night_threshold" in app or "lux_hysteresis" in app:
-            self.gy2561.set_thresholds(cm.get("lux_night_threshold", 15.0), cm.get("lux_hysteresis", 5.0))
+            self.gy2561.set_thresholds(g("lux_night_threshold", 15.0), g("lux_hysteresis", 5.0))
         if "hand_distance_cm" in app:
             self.ultrasonic.set_hand_threshold(app["hand_distance_cm"])
         if "buzzer_freq_hz" in app:
@@ -116,11 +122,11 @@ class ZenDockApp:
         if "hall_active_low" in app:
             self.hall_sensor.set_active_low(app["hall_active_low"])
         if "door_closed_deg" in app or "door_open_deg" in app:
-            self.sportello.set_angoli(cm.get("door_closed_deg", 180), cm.get("door_open_deg", 10))
+            self.sportello.set_angoli(g("door_closed_deg", 180), g("door_open_deg", 10))
         if "door_confirm_ms" in app:
             self.sportello.set_confirm_timeout(app["door_confirm_ms"])
         if "shake_threshold_g" in app or "tamper_threshold_g" in app:
-            self.mpu6050.set_thresholds(cm.get("shake_threshold_g", 0.8), cm.get("tamper_threshold_g", 0.45))
+            self.mpu6050.set_thresholds(g("shake_threshold_g", 0.8), g("tamper_threshold_g", 0.45))
         if "env_sample_min" in app:
             self._env_t.set_interval(int(app["env_sample_min"]) * 60000)
 
@@ -170,6 +176,7 @@ class ZenDockApp:
         }
 
     def perform_soft_reset(self):
+        print("[sys] Soft Reset")
         self._running = False
         for fn in (self.clock_sync.flush, self.stats_buffer.flush, self.net_manager.deinit):
             try:
@@ -189,7 +196,7 @@ class ZenDockApp:
         self.sportello.update(update_hall=False)
         for m in (self.clock_sync, self.buzzer, self.led_manager, self.zen_controller, self.alarm_controller, self.sleep_controller, self.oled_menu):
             m.update()
-        self.net_manager.update(telemetry_data=self._build_telemetry())
+        self.net_manager.update(telemetry_data=self._build_telemetry)
         if self.net_manager.is_mqtt_connected() and self.alarm_controller.consume_sync_dirty():
             self.net_manager.publish_alarms_state(self.alarm_controller.get_sync_payload())
         if self._env_t.is_expired():
@@ -205,10 +212,13 @@ class ZenDockApp:
 
     def run(self):
         self._running = True
+        slp = getattr(time, "sleep_ms", None)
         try:
             while self._running:
                 if not self.step():
                     break
+                if slp:
+                    slp(5)
         except KeyboardInterrupt:
             self.clock_sync.flush()
             self.stats_buffer.flush()

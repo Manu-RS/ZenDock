@@ -15,9 +15,11 @@ Thumbs.db
 # Altro
 .venv/
 .idea/
+build_mpy/
 
 # Configurazioni runtime locali e credenziali Wi-Fi
 wifi.json
+wifi.json.example
 config.json
 clock_state.json
 stats_buffer.jsonl

@@ -78,7 +78,7 @@ class FakeMQTTClient:
     def set_callback(self, cb):
         self.callback = cb
 
-    def connect(self):
+    def connect(self, clean_session=True, timeout=None):
         if self.fail_connect:
             raise OSError("Broker unreachable")
         self.connected = True
@@ -457,6 +457,18 @@ class TestNetManager(unittest.TestCase):
         self.assertTrue(self.net.connect_to_ssid("WeakHome"))
         self.assertEqual(self.net.get_state(), NetManager.STATE_WIFI_CONNECTING)
         self.assertFalse(self.net.connect_to_ssid("NonSavedSSID"))
+
+    def test_auto_connect_uses_saved_networks_without_calling_scan(self):
+        scan_called = [False]
+
+        def _fail_scan():
+            scan_called[0] = True
+            raise OSError("Wifi Unknown Error 0x0102")
+
+        self.wlan.scan = _fail_scan
+        self.assertEqual(self.net.update(), NetManager.STATE_WIFI_CONNECTING)
+        self.assertFalse(scan_called[0])
+        self.assertEqual(self.wlan.connect_calls[-1], ("WeakHome", "pw1"))
 
     def test_wifi_oom_oserror_enters_backoff_without_crashing(self):
         import sys

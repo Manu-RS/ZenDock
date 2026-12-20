@@ -1,31 +1,39 @@
 import gc
+import json
 
 
 def _boot_wlan():
     gc.collect()
     try:
         import network
-        try:
-            ap = network.WLAN(network.AP_IF)
-            if ap.active():
-                ap.active(False)
-        except Exception:
-            pass
         w = network.WLAN(network.STA_IF)
         if not w.active():
             w.active(True)
-        return w
+        ssid = None
+        try:
+            with open("wifi.json", "r") as fp:
+                nets = json.load(fp).get("networks", [])
+            if nets and nets[0].get("ssid"):
+                ssid = str(nets[0]["ssid"])
+                pw = str(nets[0].get("password", ""))
+                if not w.isconnected():
+                    print("[boot] WiFi ->", ssid)
+                    w.connect(ssid, pw)
+        except Exception as e:
+            print("[boot] WiFi init:", e)
+        return (w, ssid)
     except Exception:
-        return None
+        return (None, None)
 
 
-_EARLY_WLAN = _boot_wlan()
+_EARLY_WLAN, _EARLY_SSID = _boot_wlan()
 del _boot_wlan
 gc.collect()
 
 for _m in (
     "modules.oled_menu",
     "modules.net_manager",
+    "modules.app",
     "modules.zen_controller",
     "modules.config_manager",
     "modules.alarm_controller",
@@ -48,7 +56,6 @@ for _m in (
     "sensors.ir_dock",
     "sensors.dht22",
     "sensors.hall_sensor",
-    "modules.app",
 ):
     try:
         __import__(_m)
@@ -64,9 +71,18 @@ from modules.app import ZenDockApp  # noqa: E402
 gc.collect()
 
 if __name__ == "__main__":
+    import machine
+    if hasattr(machine, "reset_cause"):
+        print("Reset cause:", machine.reset_cause())
     if hasattr(gc, "mem_free"):
         print("ZenDock boot - RAM libera:", gc.mem_free(), "byte")
-    app = ZenDockApp(wlan=_EARLY_WLAN)
+    app = ZenDockApp(wlan=_EARLY_WLAN, initial_ssid=_EARLY_SSID)
     if hasattr(gc, "mem_free"):
         print("ZenDock pronto - RAM libera:", gc.mem_free(), "byte")
+    try:
+        import esp32
+        info = esp32.idf_heap_info(esp32.HEAP_DATA)
+        print("IDF C-heap free:", sum(x[1] for x in info), "max_blk:", max(x[2] for x in info))
+    except Exception:
+        pass
     app.run()

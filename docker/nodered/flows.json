@@ -1,0 +1,1678 @@
+[
+  {
+    "id": "tab_zendock",
+    "type": "tab",
+    "label": "ZenDock Core & Dashboard 2.0",
+    "disabled": false,
+    "info": "Flussi completi ZenDock: EMQX 5.8, Time Sync, Persistenza JSONL Mensile con deduplica esatta + ACK, Sync bidirezionale Multi-Sveglia & Taratura Sensori in Range, Widget Qualita del Sonno, Gestione Wi-Fi e Recovery Orologio."
+  },
+  {
+    "id": "mqtt_emqx",
+    "type": "mqtt-broker",
+    "name": "EMQX ZenDock",
+    "broker": "emqx",
+    "port": "1883",
+    "clientid": "nodered-zendock",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true
+  },
+  {
+    "id": "ui_base",
+    "type": "ui-base",
+    "name": "ZenDock Dashboard",
+    "path": "/dashboard",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
+    "showPathInSidebar": false,
+    "navigationStyle": "default"
+  },
+  {
+    "id": "ui_theme",
+    "type": "ui-theme",
+    "name": "ZenDock Theme",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#0f766e",
+      "bgPage": "#f1f5f9",
+      "groupBg": "#ffffff",
+      "groupOutline": "#e2e8f0"
+    },
+    "sizes": {
+      "pagePadding": "14px",
+      "groupGap": "14px",
+      "groupBorderRadius": "10px",
+      "widgetGap": "10px"
+    }
+  },
+  {
+    "id": "ui_notify",
+    "type": "ui-notification",
+    "z": "tab_zendock",
+    "ui": "ui_base",
+    "position": "top right",
+    "colorDefault": true,
+    "color": "#0f766e",
+    "displayTime": "3",
+    "showCountdown": true,
+    "outputs": 0,
+    "allowDismiss": true,
+    "dismissText": "OK",
+    "allowConfirm": false,
+    "confirmText": "Conferma",
+    "showInput": false,
+    "inputType": "text",
+    "inputLabel": "",
+    "raw": false,
+    "className": "",
+    "name": "Notifiche Dashboard",
+    "x": 1060,
+    "y": 420,
+    "wires": []
+  },
+  {
+    "id": "page_live",
+    "type": "ui-page",
+    "name": "Live & Controllo",
+    "ui": "ui_base",
+    "path": "/live",
+    "icon": "home",
+    "layout": "grid",
+    "theme": "ui_theme",
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "page_zen",
+    "type": "ui-page",
+    "name": "ZenDock & Ambiente",
+    "ui": "ui_base",
+    "path": "/zendock",
+    "icon": "timer",
+    "layout": "grid",
+    "theme": "ui_theme",
+    "order": 2,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "page_alarm",
+    "type": "ui-page",
+    "name": "Sveglia & Qualita Sonno",
+    "ui": "ui_base",
+    "path": "/sveglia",
+    "icon": "alarm",
+    "layout": "grid",
+    "theme": "ui_theme",
+    "order": 3,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "page_sys",
+    "type": "ui-page",
+    "name": "Sistema, Rete & Taratura",
+    "ui": "ui_base",
+    "path": "/sistema",
+    "icon": "tune",
+    "layout": "grid",
+    "theme": "ui_theme",
+    "order": 4,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_live_status",
+    "type": "ui-group",
+    "name": "Stato Live ESP32",
+    "page": "page_live",
+    "width": 6,
+    "height": 1,
+    "order": 1,
+    "showTitle": true
+  },
+  {
+    "id": "grp_live_cmd",
+    "type": "ui-group",
+    "name": "Controlli Rapidi & ZenMode",
+    "page": "page_live",
+    "width": 6,
+    "height": 1,
+    "order": 2,
+    "showTitle": true
+  },
+  {
+    "id": "grp_zen_kpi",
+    "type": "ui-group",
+    "name": "Statistiche ZenMode (Tempo Extra & Aperture)",
+    "page": "page_zen",
+    "width": 6,
+    "height": 1,
+    "order": 1,
+    "showTitle": true
+  },
+  {
+    "id": "grp_env_chart",
+    "type": "ui-group",
+    "name": "Storico Ambiente (DHT22 & GY-2561)",
+    "page": "page_zen",
+    "width": 6,
+    "height": 1,
+    "order": 2,
+    "showTitle": true
+  },
+  {
+    "id": "grp_alarm_ctrl",
+    "type": "ui-group",
+    "name": "Gestione Multi-Sveglia Sincronizzata",
+    "page": "page_alarm",
+    "width": 6,
+    "height": 1,
+    "order": 1,
+    "showTitle": true
+  },
+  {
+    "id": "grp_sleep_widget",
+    "type": "ui-group",
+    "name": "Qualita del Sonno",
+    "page": "page_alarm",
+    "width": 6,
+    "height": 1,
+    "order": 2,
+    "showTitle": true
+  },
+  {
+    "id": "grp_sys_tuning",
+    "type": "ui-group",
+    "name": "Taratura Dinamica Sensori (Range Vincolati)",
+    "page": "page_sys",
+    "width": 6,
+    "height": 1,
+    "order": 1,
+    "showTitle": true
+  },
+  {
+    "id": "grp_sys_net",
+    "type": "ui-group",
+    "name": "Rete Wi-Fi, Orologio & Sistema",
+    "page": "page_sys",
+    "width": 6,
+    "height": 1,
+    "order": 2,
+    "showTitle": true
+  },
+  {
+    "id": "inj_time_sync",
+    "type": "inject",
+    "z": "tab_zendock",
+    "name": "Sync Orario ogni 5 min + avvio",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "300",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "2",
+    "topic": "auto",
+    "payload": "",
+    "payloadType": "date",
+    "x": 190,
+    "y": 60,
+    "wires": [
+      [
+        "fn_build_time_sync"
+      ]
+    ]
+  },
+  {
+    "id": "fn_build_time_sync",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Prepara payload zendock/time/sync",
+    "func": "const now = new Date();\nconst isManual = msg.topic === 'manual';\nconst out = {\n    topic: 'zendock/time/sync',\n    retain: true,\n    qos: 1,\n    payload: {\n        epoch: Math.floor(now.getTime() / 1000),\n        tz_offset_s: -now.getTimezoneOffset() * 60,\n        iso: now.toISOString()\n    }\n};\nconst notif = isManual ? { payload: 'Orario sincronizzato su zendock/time/sync' } : null;\nreturn [out, notif];",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 490,
+    "y": 60,
+    "wires": [
+      [
+        "mqtt_out_time"
+      ],
+      [
+        "ui_notify"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_time",
+    "type": "mqtt out",
+    "z": "tab_zendock",
+    "name": "PUB zendock/time/sync",
+    "topic": "zendock/time/sync",
+    "qos": "1",
+    "retain": "true",
+    "broker": "mqtt_emqx",
+    "x": 790,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "mqtt_in_lwt",
+    "type": "mqtt in",
+    "z": "tab_zendock",
+    "name": "SUB zendock/status/lwt",
+    "topic": "zendock/status/lwt",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "mqtt_emqx",
+    "x": 160,
+    "y": 150,
+    "wires": [
+      [
+        "fn_process_live"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_telemetry",
+    "type": "mqtt in",
+    "z": "tab_zendock",
+    "name": "SUB zendock/telemetry",
+    "topic": "zendock/telemetry",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "mqtt_emqx",
+    "x": 160,
+    "y": 210,
+    "wires": [
+      [
+        "fn_process_live"
+      ]
+    ]
+  },
+  {
+    "id": "fn_process_live",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Aggrega Stato Live (LWT + Telemetria) & Grafici",
+    "func": "let lwt = flow.get('live_lwt') || 'offline';\nlet tel = flow.get('live_telemetry') || {};\nlet lastSeen = flow.get('live_last_seen') || null;\nlet tempHumMsgs = [];\nlet luxMsg = null;\n\nif (msg.topic === 'zendock/status/lwt') {\n    lwt = String(msg.payload || 'offline').trim().toLowerCase();\n    flow.set('live_lwt', lwt);\n} else if (msg.topic === 'zendock/telemetry' && msg.payload && typeof msg.payload === 'object') {\n    tel = msg.payload;\n    lwt = 'online';\n    const nowDate = new Date();\n    lastSeen = nowDate.toLocaleTimeString('it-IT');\n    flow.set('live_lwt', lwt);\n    flow.set('live_telemetry', tel);\n    flow.set('live_last_seen', lastSeen);\n\n    const tsMs = (typeof tel.ts === 'number' && tel.ts > 1000000000) ? tel.ts * 1000 : Date.now();\n    if (typeof tel.temp === 'number' && !Number.isNaN(tel.temp)) {\n        tempHumMsgs.push({ topic: 'Temperatura (C)', payload: { x: tsMs, y: Number(tel.temp.toFixed(1)) } });\n    }\n    if (typeof tel.hum === 'number' && !Number.isNaN(tel.hum)) {\n        tempHumMsgs.push({ topic: 'Umidita (%)', payload: { x: tsMs, y: Number(tel.hum.toFixed(1)) } });\n    }\n    if (typeof tel.lux === 'number' && !Number.isNaN(tel.lux)) {\n        luxMsg = { topic: 'Luminosita (Lux)', payload: { x: tsMs, y: Number(tel.lux.toFixed(1)) } };\n    }\n}\n\nconst remS = Number(tel.zen_rem_s) || 0;\nconst mm = String(Math.floor(remS / 60)).padStart(2, '0');\nconst ss = String(remS % 60).padStart(2, '0');\nconst doorMismatch = tel.door_cmd === 'closed' && tel.door_phys_closed === false;\n\nconst cardMsg = {\n    payload: {\n        online: lwt === 'online',\n        lwt,\n        last_seen: lastSeen || '--:--:--',\n        temp: typeof tel.temp === 'number' ? tel.temp.toFixed(1) : '--',\n        hum: typeof tel.hum === 'number' ? tel.hum.toFixed(1) : '--',\n        lux: typeof tel.lux === 'number' ? tel.lux.toFixed(1) : '--',\n        night_mode: Boolean(tel.night_mode),\n        zen_state: tel.zen_state || 'IDLE',\n        zen_rem_fmt: `${mm}:${ss}`,\n        zen_rem_s: remS,\n        door_cmd: tel.door_cmd || '-',\n        door_phys_closed: tel.door_phys_closed,\n        door_mismatch: doorMismatch,\n        ir_phone: Boolean(tel.ir_phone),\n        alarm_active_count: Number(tel.alarm_active_count) || 0,\n        alarm_ringing: Boolean(tel.alarm_ringing),\n        sleep_locked: Boolean(tel.sleep_locked),\n        clock_logical: tel.clock_logical || '--:--',\n        clock_mech: tel.clock_mech || '--:--',\n        buf_count: Number(tel.buf_count) || 0,\n        ssid: tel.ssid || 'Non connesso',\n        rssi: tel.rssi !== undefined && tel.rssi !== null ? tel.rssi : '--'\n    }\n};\n\nreturn [cardMsg, tempHumMsgs.length ? tempHumMsgs : null, luxMsg];",
+    "outputs": 3,
+    "noerr": 0,
+    "x": 490,
+    "y": 180,
+    "wires": [
+      [
+        "ui_tpl_live_card"
+      ],
+      [
+        "ui_chart_temp_hum"
+      ],
+      [
+        "ui_chart_lux"
+      ]
+    ]
+  },
+  {
+    "id": "ui_tpl_live_card",
+    "type": "ui-template",
+    "z": "tab_zendock",
+    "group": "grp_live_status",
+    "order": 1,
+    "width": 6,
+    "height": 8,
+    "name": "Card Stato Live ZenDock",
+    "format": "<div style=\"font-family:system-ui,-apple-system,sans-serif;color:#1e293b;display:flex;flex-direction:column;gap:10px;\">\n  <div style=\"display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;\">\n    <div style=\"display:flex;align-items:center;gap:8px;\">\n      <span :style=\"{width:'10px',height:'10px',borderRadius:'50%',display:'inline-block',background:msg?.payload?.online?'#10b981':'#ef4444'}\"></span>\n      <strong style=\"font-size:15px;\">{{ msg?.payload?.online ? 'ESP32 ONLINE' : 'ESP32 OFFLINE' }}</strong>\n    </div>\n    <span style=\"font-size:12px;color:#64748b;\">Ultimo agg.: {{ msg?.payload?.last_seen || '--:--:--' }}</span>\n  </div>\n\n  <div v-if=\"msg?.payload?.alarm_ringing\" style=\"padding:8px 12px;border-radius:8px;background:#fee2e2;color:#991b1b;font-weight:700;border:1px solid #fca5a5;\">\n    SVEGLIA IN CORSO! Scuoti ZenDock o premi Stop Sveglia.\n  </div>\n\n  <div v-if=\"msg?.payload?.door_mismatch\" style=\"padding:8px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-weight:600;border:1px solid #fcd34d;\">\n    Attenzione: sportello comandato CHIUSO ma sensore Hall rileva APERTO!\n  </div>\n\n  <div style=\"display:grid;grid-template-columns:repeat(3,1fr);gap:8px;\">\n    <div style=\"padding:10px;border-radius:8px;background:#f0fdfa;border:1px solid #ccfbf1;text-align:center;\">\n      <div style=\"font-size:11px;color:#0f766e;text-transform:uppercase;\">Temperatura</div>\n      <div style=\"font-size:20px;font-weight:700;\">{{ msg?.payload?.temp ?? '--' }} &deg;C</div>\n    </div>\n    <div style=\"padding:10px;border-radius:8px;background:#eff6ff;border:1px solid #dbeafe;text-align:center;\">\n      <div style=\"font-size:11px;color:#1d4ed8;text-transform:uppercase;\">Umidita</div>\n      <div style=\"font-size:20px;font-weight:700;\">{{ msg?.payload?.hum ?? '--' }} %</div>\n    </div>\n    <div style=\"padding:10px;border-radius:8px;background:#fefce8;border:1px solid #fef08a;text-align:center;\">\n      <div style=\"font-size:11px;color:#a16207;text-transform:uppercase;\">Luce ({{ msg?.payload?.night_mode ? 'Notte' : 'Giorno' }})</div>\n      <div style=\"font-size:20px;font-weight:700;\">{{ msg?.payload?.lux ?? '--' }} lux</div>\n    </div>\n  </div>\n\n  <div style=\"display:grid;grid-template-columns:repeat(2,1fr);gap:8px;\">\n    <div style=\"padding:10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;\">\n      <div style=\"font-size:11px;color:#64748b;text-transform:uppercase;\">ZenMode</div>\n      <div style=\"font-size:16px;font-weight:700;color:#0f766e;\">{{ msg?.payload?.zen_state || 'IDLE' }}</div>\n      <div style=\"font-size:13px;color:#475569;\">Residuo: <strong>{{ msg?.payload?.zen_rem_fmt || '00:00' }}</strong></div>\n    </div>\n    <div style=\"padding:10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;\">\n      <div style=\"font-size:11px;color:#64748b;text-transform:uppercase;\">Orologio</div>\n      <div style=\"font-size:15px;font-weight:700;\">Logico: {{ msg?.payload?.clock_logical || '--:--' }}</div>\n      <div style=\"font-size:13px;color:#475569;\">Lancette: {{ msg?.payload?.clock_mech || '--:--' }}</div>\n    </div>\n  </div>\n\n  <div style=\"display:grid;grid-template-columns:repeat(2,1fr);gap:8px;font-size:13px;\">\n    <div style=\"padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;\">\n      <div><strong>Sportello:</strong> {{ msg?.payload?.door_cmd || '-' }} | Hall: <strong>{{ msg?.payload?.door_phys_closed ? 'CHIUSO' : 'APERTO' }}</strong></div>\n      <div><strong>Smartphone (IR):</strong> <span :style=\"{color:msg?.payload?.ir_phone?'#0f766e':'#64748b',fontWeight:700}\">{{ msg?.payload?.ir_phone ? 'PRESENTE' : 'ASSENTE' }}</span></div>\n    </div>\n    <div style=\"padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;\">\n      <div><strong>Sveglie attive:</strong> {{ msg?.payload?.alarm_active_count ?? 0 }} | <strong>Sonno:</strong> {{ msg?.payload?.sleep_locked ? 'BLOCCATO' : 'Libero' }}</div>\n      <div><strong>Wi-Fi:</strong> {{ msg?.payload?.ssid || '-' }} ({{ msg?.payload?.rssi ?? '--' }} dBm) | <strong>Buffer:</strong> {{ msg?.payload?.buf_count ?? 0 }}</div>\n    </div>\n  </div>\n</div>",
+    "templateScope": "local",
+    "className": "",
+    "x": 830,
+    "y": 140,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_chart_temp_hum",
+    "type": "ui-chart",
+    "z": "tab_zendock",
+    "group": "grp_env_chart",
+    "order": 1,
+    "width": 6,
+    "height": 5,
+    "name": "Grafico Temp e Umidita",
+    "label": "Temperatura (C) e Umidita (%)",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "Orario",
+    "xAxisProperty": "x",
+    "xAxisPropertyType": "property",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "yAxisLabel": "C / %",
+    "yAxisProperty": "y",
+    "yAxisPropertyType": "property",
+    "ymin": "",
+    "ymax": "",
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": 3,
+    "showLegend": true,
+    "removeOlder": 48,
+    "removeOlderUnit": "3600",
+    "removeOlderPoints": "300",
+    "colors": [
+      "#ef4444",
+      "#2563eb"
+    ],
+    "textColorDefault": true,
+    "gridColorDefault": true,
+    "interpolation": "smooth",
+    "x": 840,
+    "y": 190,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_chart_lux",
+    "type": "ui-chart",
+    "z": "tab_zendock",
+    "group": "grp_env_chart",
+    "order": 2,
+    "width": 6,
+    "height": 4,
+    "name": "Grafico Luminosita Lux",
+    "label": "Luminosita Ambientale (Lux)",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "Orario",
+    "xAxisProperty": "x",
+    "xAxisPropertyType": "property",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "yAxisLabel": "Lux",
+    "yAxisProperty": "y",
+    "yAxisPropertyType": "property",
+    "ymin": "0",
+    "ymax": "",
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": 3,
+    "showLegend": true,
+    "removeOlder": 48,
+    "removeOlderUnit": "3600",
+    "removeOlderPoints": "300",
+    "colors": [
+      "#eab308"
+    ],
+    "textColorDefault": true,
+    "gridColorDefault": true,
+    "interpolation": "smooth",
+    "x": 840,
+    "y": 240,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_sld_zen_dur",
+    "type": "ui-slider",
+    "z": "tab_zendock",
+    "group": "grp_live_cmd",
+    "order": 1,
+    "width": 6,
+    "height": 1,
+    "name": "Durata ZenMode",
+    "label": "Durata Timer ZenMode (min)",
+    "tooltip": "Seleziona la durata (5-240 min) prima di premere Avvia ZenMode",
+    "passthru": false,
+    "outs": "end",
+    "topic": "zen_duration_min",
+    "topicType": "str",
+    "thumbLabel": true,
+    "showTicks": "false",
+    "min": 5,
+    "max": 240,
+    "step": 5,
+    "x": 160,
+    "y": 300,
+    "wires": [
+      [
+        "fn_store_zen_dur"
+      ]
+    ]
+  },
+  {
+    "id": "fn_store_zen_dur",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Salva durata Zen",
+    "func": "const d = Math.max(5, Math.min(240, Math.round(Number(msg.payload) || 30)));\nflow.set('zen_duration_min', d);\nreturn null;",
+    "outputs": 1,
+    "noerr": 0,
+    "x": 420,
+    "y": 300,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_btn_zen_start",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_live_cmd",
+    "order": 2,
+    "width": 3,
+    "height": 1,
+    "name": "Avvia ZenMode",
+    "label": "Avvia ZenMode",
+    "payload": "start",
+    "payloadType": "str",
+    "icon": "play",
+    "iconPosition": "left",
+    "x": 150,
+    "y": 350,
+    "wires": [
+      [
+        "fn_cmd_zen_start"
+      ]
+    ]
+  },
+  {
+    "id": "fn_cmd_zen_start",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Prepara zen_start",
+    "func": "const dur = flow.get('zen_duration_min') || 30;\nmsg.payload = { cmd: 'zen_start', duration_min: dur };\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "x": 380,
+    "y": 350,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_btn_zen_stop",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_live_cmd",
+    "order": 3,
+    "width": 3,
+    "height": 1,
+    "name": "Stop Zen",
+    "label": "Ferma ZenMode",
+    "payload": "{\"cmd\":\"zen_stop\"}",
+    "payloadType": "json",
+    "icon": "stop",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 150,
+    "y": 395,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_btn_door_open",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_live_cmd",
+    "order": 4,
+    "width": 3,
+    "height": 1,
+    "name": "Apri Sportello",
+    "label": "Apri Sportello",
+    "payload": "{\"cmd\":\"door_open\"}",
+    "payloadType": "json",
+    "icon": "lock-open-outline",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 150,
+    "y": 440,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_btn_door_close",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_live_cmd",
+    "order": 5,
+    "width": 3,
+    "height": 1,
+    "name": "Chiudi Sportello",
+    "label": "Chiudi Sportello",
+    "payload": "{\"cmd\":\"door_close\"}",
+    "payloadType": "json",
+    "icon": "lock-outline",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 150,
+    "y": 485,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_btn_alarm_stop",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_live_cmd",
+    "order": 6,
+    "width": 3,
+    "height": 1,
+    "name": "Stop Sveglia",
+    "label": "Stop Sveglia",
+    "payload": "{\"cmd\":\"alarm_stop\"}",
+    "payloadType": "json",
+    "icon": "alarm-off",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 150,
+    "y": 530,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_btn_sync_now",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_live_cmd",
+    "order": 7,
+    "width": 3,
+    "height": 1,
+    "name": "Forza Sync Stats",
+    "label": "Sync Statistiche",
+    "payload": "{\"cmd\":\"sync_now\"}",
+    "payloadType": "json",
+    "icon": "sync",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 150,
+    "y": 575,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ]
+  },
+  {
+    "id": "fn_cmd_notify",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Invia comando + Notifica",
+    "func": "const p = msg.payload;\nif (!p || typeof p !== 'object' || !p.cmd) return [null, null];\nconst labels = {\n    zen_start: `Avvio ZenMode (${p.duration_min || 30} min) inviato`,\n    zen_stop: 'Comando stop ZenMode inviato',\n    door_open: 'Apertura sportello richiesta',\n    door_close: 'Chiusura sportello richiesta',\n    alarm_stop: 'Stop sveglia inviato',\n    sync_now: 'Sincronizzazione statistiche richiesta',\n    clock_set_logical: `Orario logico impostato a ${String(p.hours).padStart(2,'0')}:${String(p.minutes).padStart(2,'0')}`,\n    clock_set_mechanical: `Recovery lancette inviato (${String(p.hours).padStart(2,'0')}:${String(p.minutes).padStart(2,'0')})`,\n    soft_reset: 'Soft Reset ESP32 inviato'\n};\nreturn [{ payload: p }, { payload: labels[p.cmd] || `Comando ${p.cmd} inviato` }];",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 540,
+    "y": 460,
+    "wires": [
+      [
+        "mqtt_out_cmd"
+      ],
+      [
+        "ui_notify"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_cmd",
+    "type": "mqtt out",
+    "z": "tab_zendock",
+    "name": "PUB zendock/cmd",
+    "topic": "zendock/cmd",
+    "qos": "1",
+    "retain": "false",
+    "broker": "mqtt_emqx",
+    "x": 810,
+    "y": 440,
+    "wires": []
+  },
+  {
+    "id": "mqtt_in_stats_sync",
+    "type": "mqtt in",
+    "z": "tab_zendock",
+    "name": "SUB zendock/stats/sync",
+    "topic": "zendock/stats/sync",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "mqtt_emqx",
+    "x": 160,
+    "y": 680,
+    "wires": [
+      [
+        "fn_stats_jsonl_ack"
+      ]
+    ]
+  },
+  {
+    "id": "inj_stats_boot",
+    "type": "inject",
+    "z": "tab_zendock",
+    "name": "Carica KPI e Storico JSONL al boot",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "3",
+    "topic": "reload",
+    "payload": "{}",
+    "payloadType": "json",
+    "x": 190,
+    "y": 730,
+    "wires": [
+      [
+        "fn_stats_jsonl_ack"
+      ]
+    ]
+  },
+  {
+    "id": "fn_stats_jsonl_ack",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Persistenza JSONL Mensile + Deduplica Esatta + ACK + KPI",
+    "func": "const fs = global.get('fs');\nconst path = global.get('path');\nconst statsDir = '/stats';\n\ntry { if (!fs.existsSync(statsDir)) fs.mkdirSync(statsDir, { recursive: true }); } catch (e) {}\n\nfunction ymFromDate(d) {\n    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');\n}\n\nfunction fileForYm(ym) {\n    return path.join(statsDir, `stats_${ym}.jsonl`);\n}\n\nfunction monthFile(ts) {\n    const d = (typeof ts === 'number' && ts > 1000000000) ? new Date(ts * 1000) : new Date();\n    return fileForYm(ymFromDate(d));\n}\n\nfunction readRecords(file) {\n    const out = [];\n    try {\n        if (!fs.existsSync(file)) return out;\n        const lines = fs.readFileSync(file, 'utf8').split('\\n');\n        for (const ln of lines) {\n            const s = ln.trim();\n            if (!s) continue;\n            try {\n                const r = JSON.parse(s);\n                if (r && typeof r === 'object') out.push(r);\n            } catch (e) {}\n        }\n    } catch (e) {}\n    return out;\n}\n\nfunction fmtShortDate(ts) {\n    if (typeof ts !== 'number' || ts < 1000000000) return '--';\n    const d = new Date(ts * 1000);\n    return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' +\n        String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');\n}\n\nlet seenByFile = flow.get('seen_ids_by_file') || {};\nfunction ensureFileCache(file) {\n    if (!seenByFile[file]) {\n        const map = {};\n        for (const r of readRecords(file)) {\n            if (r.id !== undefined && r.id !== null) map[String(r.id)] = true;\n        }\n        seenByFile[file] = map;\n    }\n    return seenByFile[file];\n}\n\nconst p = msg.payload || {};\nlet ackMsg = null;\nconst isReload = msg.topic === 'reload';\nconst newEnvSamples = [];\n\nif (Array.isArray(p.records)) {\n    const acked = [];\n    for (const rec of p.records) {\n        if (!rec || typeof rec !== 'object') continue;\n        const id = rec.id;\n        const file = monthFile(rec.ts);\n        const seenMap = ensureFileCache(file);\n        let inserted = false;\n        if (id !== undefined && id !== null) {\n            const key = String(id);\n            if (!seenMap[key]) {\n                fs.appendFileSync(file, JSON.stringify(rec) + '\\n', 'utf8');\n                seenMap[key] = true;\n                inserted = true;\n            }\n            acked.push(id);\n        } else {\n            fs.appendFileSync(file, JSON.stringify(rec) + '\\n', 'utf8');\n            inserted = true;\n        }\n        if (inserted && rec.type === 'env_sample') {\n            newEnvSamples.push(rec);\n        }\n    }\n    flow.set('seen_ids_by_file', seenByFile);\n    ackMsg = {\n        topic: 'zendock/stats/ack',\n        qos: 1,\n        retain: false,\n        payload: { batch_id: p.batch_id, acked_ids: acked }\n    };\n}\n\nconst now = new Date();\nconst nowSec = Math.floor(now.getTime() / 1000);\nconst weekCutoffSec = nowSec - (7 * 86400);\nconst curYm = ymFromDate(now);\nconst prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);\nconst prevYm = ymFromDate(prevDate);\n\nconst curRecs = readRecords(fileForYm(curYm));\nconst prevRecs = readRecords(fileForYm(prevYm));\nconst combinedRecs = prevRecs.concat(curRecs);\n\n// --- 1) ZenMode KPI & Chart ---\nconst zenMonth = curRecs.filter(r => r.type === 'zen_session');\nconst zenWeek = combinedRecs.filter(r => r.type === 'zen_session' && (Number(r.ts) || 0) >= weekCutoffSec);\nconst zenCompleted = zenMonth.filter(r => r.outcome === 'completed');\nconst zenEarly = zenMonth.filter(r => r.outcome === 'early_opened');\nconst zenFaults = zenMonth.filter(r => r.outcome === 'door_fault');\nconst zenNoPhone = zenMonth.filter(r => r.outcome === 'no_phone');\nconst totalExtraS = zenMonth.reduce((a, r) => a + (Number(r.extra_closed_s) || 0), 0);\nconst totalFocusMin = zenMonth.reduce((a, r) => a + (Number(r.actual_min) || 0), 0);\nconst earlyAttempts = zenMonth.reduce((a, r) => a + (Number(r.early_open_attempts) || 0), 0);\nconst zenCompletionPct = zenMonth.length ? Math.round((zenCompleted.length / zenMonth.length) * 100) : 0;\nconst avgExtraMin = zenCompleted.length ? (totalExtraS / 60 / zenCompleted.length).toFixed(1) : '0.0';\n\nconst zenKpi = {\n    payload: {\n        month_label: curYm,\n        total: zenMonth.length,\n        week_total: zenWeek.length,\n        completed: zenCompleted.length,\n        completion_pct: zenCompletionPct,\n        early_opened: zenEarly.length,\n        early_attempts: earlyAttempts,\n        door_faults: zenFaults.length,\n        no_phone: zenNoPhone.length,\n        total_focus_min: totalFocusMin,\n        total_extra_min: (totalExtraS / 60).toFixed(1),\n        avg_extra_min: avgExtraMin,\n        recent: zenMonth.slice(-8).reverse().map(r => ({\n            id: r.id,\n            when: fmtShortDate(r.ts),\n            outcome: r.outcome || 'unknown',\n            target_min: Number(r.target_min) || 0,\n            actual_min: Number(r.actual_min) || 0,\n            extra_min: ((Number(r.extra_closed_s) || 0) / 60).toFixed(1),\n            extra_s: Number(r.extra_closed_s) || 0,\n            early_attempts: Number(r.early_open_attempts) || 0\n        }))\n    }\n};\n\nconst zenChartRows = [];\nfor (const r of zenMonth.slice(-10)) {\n    const lbl = `#${r.id} (${fmtShortDate(r.ts).slice(0, 5)})`;\n    zenChartRows.push({ label: lbl, series: 'Target (min)', val: Number(r.target_min) || 0 });\n    zenChartRows.push({ label: lbl, series: 'Effettivi (min)', val: Number(r.actual_min) || 0 });\n    zenChartRows.push({ label: lbl, series: 'Extra chiuso (min)', val: Number(((Number(r.extra_closed_s) || 0) / 60).toFixed(1)) });\n}\nconst zenChartMsg = { action: 'replace', payload: zenChartRows };\n\n// --- 2) Sleep Quality Widget (Weekly & Monthly) + Chart ---\nfunction calcSleepStats(list) {\n    const total = list.length;\n    const completed = list.filter(r => !r.interrupted_early).length;\n    const interrupted = total - completed;\n    const avgMin = total ? list.reduce((a, r) => a + (Number(r.actual_min) || 0), 0) / total : 0;\n    const totalTarget = list.reduce((a, r) => a + (Number(r.target_min) || 0), 0);\n    const totalActual = list.reduce((a, r) => a + (Number(r.actual_min) || 0), 0);\n    const adherence = totalTarget > 0 ? Math.min(100, Math.round((totalActual / totalTarget) * 100)) : 0;\n    const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;\n    const quality = total > 0 ? Math.round((completionRate * 0.6) + (adherence * 0.4)) : 0;\n    return {\n        sessions: total,\n        completed,\n        interrupted,\n        avg_hours: (avgMin / 60).toFixed(1),\n        adherence_pct: adherence,\n        quality_pct: quality\n    };\n}\n\nconst sleepMonth = curRecs.filter(r => r.type === 'sleep_session');\nconst sleepWeek = combinedRecs.filter(r => r.type === 'sleep_session' && (Number(r.ts) || 0) >= weekCutoffSec);\nconst sm = calcSleepStats(sleepMonth);\nconst sw = calcSleepStats(sleepWeek);\nconst rating = sm.sessions === 0 ? 'Nessun dato' : (sm.quality_pct >= 80 ? 'Ottima' : (sm.quality_pct >= 60 ? 'Buona' : 'Da migliorare'));\n\nconst sleepKpi = {\n    payload: {\n        month_label: curYm,\n        quality_pct: sm.quality_pct,\n        rating,\n        month: sm,\n        week: sw,\n        recent: sleepMonth.slice(-7).reverse().map(s => ({\n            id: s.id,\n            when: fmtShortDate(s.ts),\n            target_h: ((Number(s.target_min) || 0) / 60).toFixed(1),\n            actual_h: ((Number(s.actual_min) || 0) / 60).toFixed(1),\n            target_min: Number(s.target_min) || 0,\n            actual_min: Number(s.actual_min) || 0,\n            interrupted_early: Boolean(s.interrupted_early)\n        }))\n    }\n};\n\nconst sleepChartRows = [];\nfor (const s of sleepMonth.slice(-10)) {\n    const lbl = `#${s.id} (${fmtShortDate(s.ts).slice(0, 5)})`;\n    sleepChartRows.push({ label: lbl, series: 'Target (ore)', val: Number(((Number(s.target_min) || 0) / 60).toFixed(2)) });\n    sleepChartRows.push({ label: lbl, series: 'Effettive (ore)', val: Number(((Number(s.actual_min) || 0) / 60).toFixed(2)) });\n}\nconst sleepChartMsg = { action: 'replace', payload: sleepChartRows };\n\n// --- 3) Alarm Events KPI ---\nconst alarmEvents = curRecs.filter(r => r.type === 'alarm_event');\nconst avgRingS = alarmEvents.length ? Math.round(alarmEvents.reduce((a, r) => a + (Number(r.ring_duration_s) || 0), 0) / alarmEvents.length) : 0;\nconst byShake = alarmEvents.filter(r => r.stop_method === 'shake').length;\nconst byRemote = alarmEvents.filter(r => r.stop_method === 'remote').length;\nconst alarmKpi = {\n    payload: {\n        total: alarmEvents.length,\n        avg_ring_s: avgRingS,\n        by_shake: byShake,\n        by_remote: byRemote,\n        by_other: Math.max(0, alarmEvents.length - byShake - byRemote),\n        recent: alarmEvents.slice(-5).reverse().map(a => ({\n            id: a.id,\n            when: fmtShortDate(a.ts),\n            alarm_id: a.alarm_id,\n            ring_duration_s: Number(a.ring_duration_s) || 0,\n            stop_method: a.stop_method || 'unknown'\n        }))\n    }\n};\n\n// --- 4) Env Samples Boot Reload (ultime 48h) o solo nuovi record inseriti ---\nlet envTempHum = null;\nlet envLux = null;\nlet envToPlot = [];\nif (isReload) {\n    const envCutoff = nowSec - (48 * 3600);\n    envToPlot = combinedRecs\n        .filter(r => r.type === 'env_sample' && (Number(r.ts) || 0) >= envCutoff)\n        .sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0))\n        .slice(-150);\n} else if (newEnvSamples.length) {\n    envToPlot = newEnvSamples.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));\n}\nif (envToPlot.length) {\n    const thArr = [];\n    const lxArr = [];\n    for (const e of envToPlot) {\n        const tsMs = Number(e.ts) * 1000;\n        if (typeof e.temp_c === 'number') thArr.push({ topic: 'Temperatura (C)', payload: { x: tsMs, y: Number(e.temp_c.toFixed(1)) } });\n        if (typeof e.hum_pct === 'number') thArr.push({ topic: 'Umidita (%)', payload: { x: tsMs, y: Number(e.hum_pct.toFixed(1)) } });\n        if (typeof e.lux === 'number') lxArr.push({ topic: 'Luminosita (Lux)', payload: { x: tsMs, y: Number(e.lux.toFixed(1)) } });\n    }\n    if (thArr.length) envTempHum = thArr;\n    if (lxArr.length) envLux = lxArr;\n}\n\nreturn [ackMsg, zenKpi, zenChartMsg, sleepKpi, sleepChartMsg, alarmKpi, envTempHum, envLux];",
+    "outputs": 8,
+    "noerr": 0,
+    "x": 520,
+    "y": 700,
+    "wires": [
+      [
+        "mqtt_out_stats_ack"
+      ],
+      [
+        "ui_tpl_zen_kpi"
+      ],
+      [
+        "ui_chart_zen_sessions"
+      ],
+      [
+        "ui_tpl_sleep_quality"
+      ],
+      [
+        "ui_chart_sleep_sessions"
+      ],
+      [
+        "ui_tpl_alarm_kpi"
+      ],
+      [
+        "ui_chart_temp_hum"
+      ],
+      [
+        "ui_chart_lux"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_stats_ack",
+    "type": "mqtt out",
+    "z": "tab_zendock",
+    "name": "PUB zendock/stats/ack",
+    "topic": "zendock/stats/ack",
+    "qos": "1",
+    "retain": "false",
+    "broker": "mqtt_emqx",
+    "x": 880,
+    "y": 580,
+    "wires": []
+  },
+  {
+    "id": "ui_tpl_zen_kpi",
+    "type": "ui-template",
+    "z": "tab_zendock",
+    "group": "grp_zen_kpi",
+    "order": 1,
+    "width": 6,
+    "height": 6,
+    "name": "KPI ZenMode & Tempo Extra",
+    "format": "<div style=\"font-family:system-ui,-apple-system,sans-serif;color:#1e293b;display:flex;flex-direction:column;gap:10px;\">\n  <div style=\"display:grid;grid-template-columns:repeat(3,1fr);gap:8px;\">\n    <div style=\"padding:10px;border-radius:8px;background:#f0fdfa;border:1px solid #ccfbf1;text-align:center;\">\n      <div style=\"font-size:11px;color:#0f766e;text-transform:uppercase;\">Completamento</div>\n      <div style=\"font-size:20px;font-weight:700;\">{{ msg?.payload?.completion_pct ?? 0 }}%</div>\n      <div style=\"font-size:11px;color:#64748b;\">{{ msg?.payload?.completed ?? 0 }}/{{ msg?.payload?.total ?? 0 }} mese ({{ msg?.payload?.week_total ?? 0 }} / 7gg)</div>\n    </div>\n    <div style=\"padding:10px;border-radius:8px;background:#eef2ff;border:1px solid #c7d2fe;text-align:center;\">\n      <div style=\"font-size:11px;color:#4338ca;text-transform:uppercase;\">Tempo Extra Chiuso</div>\n      <div style=\"font-size:20px;font-weight:700;\">+{{ msg?.payload?.total_extra_min ?? '0.0' }} m</div>\n      <div style=\"font-size:11px;color:#64748b;\">Media +{{ msg?.payload?.avg_extra_min ?? '0.0' }} m/sess.</div>\n    </div>\n    <div style=\"padding:10px;border-radius:8px;background:#fff7ed;border:1px solid #fed7aa;text-align:center;\">\n      <div style=\"font-size:11px;color:#c2410c;text-transform:uppercase;\">Aperture / Guasti</div>\n      <div style=\"font-size:18px;font-weight:700;\">{{ msg?.payload?.early_opened ?? 0 }} / {{ msg?.payload?.door_faults ?? 0 }}</div>\n      <div style=\"font-size:11px;color:#64748b;\">Tentativi: {{ msg?.payload?.early_attempts ?? 0 }} | NoTel: {{ msg?.payload?.no_phone ?? 0 }}</div>\n    </div>\n  </div>\n\n  <div style=\"font-size:12px;font-weight:600;color:#475569;\">Ultime sessioni ZenMode ({{ msg?.payload?.month_label || '-' }}) — Focus totale: {{ msg?.payload?.total_focus_min ?? 0 }} min</div>\n  <div v-if=\"!(msg?.payload?.recent && msg.payload.recent.length)\" style=\"font-size:13px;color:#94a3b8;\">Nessuna sessione registrata in questo mese.</div>\n  <div v-for=\"r in (msg?.payload?.recent || [])\" :key=\"r.id\" style=\"display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:6px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12px;\">\n    <span><strong>#{{ r.id }}</strong> &middot; {{ r.when }} &middot; {{ r.actual_min }}/{{ r.target_min }}m</span>\n    <span>\n      <span v-if=\"r.extra_s > 0\" style=\"color:#4338ca;font-weight:600;margin-right:8px;\">+{{ r.extra_min }}m extra</span>\n      <span :style=\"{padding:'2px 7px',borderRadius:'999px',fontWeight:700,fontSize:'11px',background:r.outcome==='completed'?'#dcfce7':(r.outcome==='early_opened'?'#ffedd5':'#fee2e2'),color:r.outcome==='completed'?'#166534':(r.outcome==='early_opened'?'#9a3412':'#991b1b')}\">{{ r.outcome }}</span>\n    </span>\n  </div>\n</div>",
+    "templateScope": "local",
+    "className": "",
+    "x": 880,
+    "y": 630,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_chart_zen_sessions",
+    "type": "ui-chart",
+    "z": "tab_zendock",
+    "group": "grp_zen_kpi",
+    "order": 2,
+    "width": 6,
+    "height": 4,
+    "name": "Grafico Sessioni ZenMode",
+    "label": "Ultime Sessioni ZenMode (Target vs Effettivi vs Extra)",
+    "chartType": "bar",
+    "category": "series",
+    "categoryType": "property",
+    "xAxisLabel": "Sessione",
+    "xAxisProperty": "label",
+    "xAxisPropertyType": "property",
+    "xAxisType": "category",
+    "yAxisLabel": "Minuti",
+    "yAxisProperty": "val",
+    "yAxisPropertyType": "property",
+    "ymin": "0",
+    "ymax": "",
+    "action": "replace",
+    "stackSeries": false,
+    "showLegend": true,
+    "removeOlder": 0,
+    "removeOlderUnit": "3600",
+    "colors": [
+      "#94a3b8",
+      "#0f766e",
+      "#6366f1"
+    ],
+    "textColorDefault": true,
+    "gridColorDefault": true,
+    "x": 890,
+    "y": 680,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_tpl_sleep_quality",
+    "type": "ui-template",
+    "z": "tab_zendock",
+    "group": "grp_sleep_widget",
+    "order": 1,
+    "width": 6,
+    "height": 6,
+    "name": "Widget Qualita del Sonno",
+    "format": "<div style=\"font-family:system-ui,-apple-system,sans-serif;color:#1e293b;display:flex;flex-direction:column;gap:10px;\">\n  <div style=\"display:flex;justify-content:space-between;align-items:center;padding:12px;border-radius:10px;background:linear-gradient(135deg,#0f766e,#115e59);color:#ffffff;\">\n    <div>\n      <div style=\"font-size:11px;text-transform:uppercase;opacity:0.85;\">Indice Qualita del Sonno ({{ msg?.payload?.month_label || '-' }})</div>\n      <div style=\"font-size:28px;font-weight:800;line-height:1.1;\">{{ msg?.payload?.quality_pct ?? 0 }}%</div>\n      <div style=\"font-size:12px;opacity:0.9;\">Valutazione: <strong>{{ msg?.payload?.rating || 'Nessun dato' }}</strong></div>\n    </div>\n    <div style=\"text-align:right;font-size:12px;line-height:1.6;\">\n      <div>7gg media: <strong>{{ msg?.payload?.week?.avg_hours ?? '0.0' }} h</strong> ({{ msg?.payload?.week?.sessions ?? 0 }} notti)</div>\n      <div>Mese media: <strong>{{ msg?.payload?.month?.avg_hours ?? '0.0' }} h</strong></div>\n      <div>Aderenza target: <strong>{{ msg?.payload?.month?.adherence_pct ?? 0 }}%</strong></div>\n    </div>\n  </div>\n\n  <div style=\"width:100%;height:8px;border-radius:999px;background:#e2e8f0;overflow:hidden;\">\n    <div :style=\"{width: (msg?.payload?.quality_pct || 0) + '%', height:'100%', background:(msg?.payload?.quality_pct||0)>=80?'#10b981':((msg?.payload?.quality_pct||0)>=60?'#f59e0b':'#ef4444'), transition:'width 0.3s'}\"></div>\n  </div>\n\n  <div style=\"display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:12px;\">\n    <div style=\"padding:8px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;\">\n      <div style=\"color:#166534;\">Complete</div>\n      <div style=\"font-size:18px;font-weight:700;\">{{ msg?.payload?.month?.completed ?? 0 }}</div>\n    </div>\n    <div style=\"padding:8px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;\">\n      <div style=\"color:#991b1b;\">Interrotte (3 click)</div>\n      <div style=\"font-size:18px;font-weight:700;\">{{ msg?.payload?.month?.interrupted ?? 0 }}</div>\n    </div>\n    <div style=\"padding:8px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;\">\n      <div style=\"color:#475569;\">Score 7gg</div>\n      <div style=\"font-size:18px;font-weight:700;\">{{ msg?.payload?.week?.quality_pct ?? 0 }}%</div>\n    </div>\n  </div>\n\n  <div v-if=\"!(msg?.payload?.recent && msg.payload.recent.length)\" style=\"font-size:13px;color:#94a3b8;\">Nessuna sessione Modalita Sonno registrata.</div>\n  <div v-for=\"s in (msg?.payload?.recent || [])\" :key=\"s.id\" style=\"display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:6px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12px;\">\n    <span><strong>#{{ s.id }}</strong> &middot; {{ s.when }} &middot; {{ s.actual_h }}h / {{ s.target_h }}h</span>\n    <span :style=\"{padding:'2px 7px',borderRadius:'999px',fontWeight:700,fontSize:'11px',background:s.interrupted_early?'#fee2e2':'#dcfce7',color:s.interrupted_early?'#991b1b':'#166534'}\">{{ s.interrupted_early ? 'Interrotta (3 click)' : 'Completata' }}</span>\n  </div>\n</div>",
+    "templateScope": "local",
+    "className": "",
+    "x": 880,
+    "y": 730,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_chart_sleep_sessions",
+    "type": "ui-chart",
+    "z": "tab_zendock",
+    "group": "grp_sleep_widget",
+    "order": 2,
+    "width": 6,
+    "height": 4,
+    "name": "Grafico Storico Sonno",
+    "label": "Durata Sonno: Target vs Effettive (ore)",
+    "chartType": "bar",
+    "category": "series",
+    "categoryType": "property",
+    "xAxisLabel": "Sessione",
+    "xAxisProperty": "label",
+    "xAxisPropertyType": "property",
+    "xAxisType": "category",
+    "yAxisLabel": "Ore",
+    "yAxisProperty": "val",
+    "yAxisPropertyType": "property",
+    "ymin": "0",
+    "ymax": "",
+    "action": "replace",
+    "stackSeries": false,
+    "showLegend": true,
+    "removeOlder": 0,
+    "removeOlderUnit": "3600",
+    "colors": [
+      "#94a3b8",
+      "#0f766e"
+    ],
+    "textColorDefault": true,
+    "gridColorDefault": true,
+    "x": 880,
+    "y": 780,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_tpl_alarm_kpi",
+    "type": "ui-template",
+    "z": "tab_zendock",
+    "group": "grp_alarm_ctrl",
+    "order": 4,
+    "width": 6,
+    "height": 3,
+    "name": "Statistiche Eventi Sveglia",
+    "format": "<div style=\"font-family:system-ui,-apple-system,sans-serif;color:#1e293b;font-size:12px;\">\n  <div style=\"font-weight:700;margin-bottom:6px;color:#475569;\">Storico Sveglie Suonate (Mese)</div>\n  <div style=\"display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px;\">\n    <span><strong>Totale:</strong> {{ msg?.payload?.total ?? 0 }}</span>\n    <span><strong>Durata media squillo:</strong> {{ msg?.payload?.avg_ring_s ?? 0 }}s</span>\n    <span><strong>Shake:</strong> {{ msg?.payload?.by_shake ?? 0 }}</span>\n    <span><strong>Remoto:</strong> {{ msg?.payload?.by_remote ?? 0 }}</span>\n  </div>\n  <div v-for=\"a in (msg?.payload?.recent || [])\" :key=\"a.id\" style=\"display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #e2e8f0;\">\n    <span>{{ a.when }} (Sveglia #{{ a.alarm_id }})</span>\n    <span>{{ a.ring_duration_s }}s &middot; <strong>{{ a.stop_method }}</strong></span>\n  </div>\n</div>",
+    "templateScope": "local",
+    "className": "",
+    "x": 890,
+    "y": 830,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "mqtt_in_alarms_state",
+    "type": "mqtt in",
+    "z": "tab_zendock",
+    "name": "SUB zendock/alarms/state",
+    "topic": "zendock/alarms/state",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "mqtt_emqx",
+    "x": 160,
+    "y": 920,
+    "wires": [
+      [
+        "fn_alarms_state_sync"
+      ]
+    ]
+  },
+  {
+    "id": "fn_alarms_state_sync",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Sync Stato Sveglie -> Lista + Switch",
+    "func": "const p = msg.payload || {};\nconst listMsg = { payload: p };\nconst swMsg = { payload: Boolean(p.enabled) };\nreturn [listMsg, swMsg];",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 450,
+    "y": 920,
+    "wires": [
+      [
+        "ui_tpl_alarms_list"
+      ],
+      [
+        "ui_sw_alarms_global"
+      ]
+    ]
+  },
+  {
+    "id": "ui_sw_alarms_global",
+    "type": "ui-switch",
+    "z": "tab_zendock",
+    "group": "grp_alarm_ctrl",
+    "order": 1,
+    "width": 6,
+    "height": 1,
+    "name": "Sveglie Globali ON/OFF",
+    "label": "Modalita Sveglia Globale",
+    "onvalue": true,
+    "onvalueType": "bool",
+    "offvalue": false,
+    "offvalueType": "bool",
+    "passthru": false,
+    "decouple": false,
+    "layout": "row-spread",
+    "x": 180,
+    "y": 990,
+    "wires": [
+      [
+        "fn_alarm_global"
+      ]
+    ]
+  },
+  {
+    "id": "fn_alarm_global",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Action set_global",
+    "func": "const en = Boolean(msg.payload);\nreturn [\n    { payload: { action: 'set_global', enabled: en } },\n    { payload: `Sveglie globali: ${en ? 'ATTIVATE' : 'DISATTIVATE'}` }\n];",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 460,
+    "y": 990,
+    "wires": [
+      [
+        "mqtt_out_alarms_set"
+      ],
+      [
+        "ui_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_form_alarm_add",
+    "type": "ui-form",
+    "z": "tab_zendock",
+    "group": "grp_alarm_ctrl",
+    "order": 2,
+    "width": 6,
+    "height": 2,
+    "name": "Aggiungi Sveglia",
+    "label": "Nuova Sveglia",
+    "options": [
+      {
+        "label": "Ora (0-23)",
+        "key": "hour",
+        "type": "number",
+        "required": true
+      },
+      {
+        "label": "Minuti (0-59)",
+        "key": "minute",
+        "type": "number",
+        "required": true
+      },
+      {
+        "label": "Singola (One-Shot)",
+        "key": "one_shot",
+        "type": "checkbox",
+        "required": false
+      }
+    ],
+    "submit": "Aggiungi Sveglia",
+    "cancel": "Annulla",
+    "resetOnSubmit": true,
+    "passthru": false,
+    "x": 160,
+    "y": 1050,
+    "wires": [
+      [
+        "fn_alarm_add"
+      ]
+    ]
+  },
+  {
+    "id": "fn_alarm_add",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Action add alarm",
+    "func": "const h = Math.max(0, Math.min(23, Math.floor(Number(msg.payload.hour) || 0)));\nconst m = Math.max(0, Math.min(59, Math.floor(Number(msg.payload.minute) || 0)));\nconst oneShot = Boolean(msg.payload.one_shot);\nreturn [\n    { payload: { action: 'add', hour: h, minute: m, enabled: true, one_shot: oneShot } },\n    { payload: `Sveglia ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')} aggiunta` }\n];",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 450,
+    "y": 1050,
+    "wires": [
+      [
+        "mqtt_out_alarms_set"
+      ],
+      [
+        "ui_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_tpl_alarms_list",
+    "type": "ui-template",
+    "z": "tab_zendock",
+    "group": "grp_alarm_ctrl",
+    "order": 3,
+    "width": 6,
+    "height": 4,
+    "name": "Lista Multi-Sveglia",
+    "format": "<div style=\"font-family:system-ui,-apple-system,sans-serif;color:#1e293b;display:flex;flex-direction:column;gap:8px;\">\n  <div v-if=\"msg?.payload?.ringing\" style=\"display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;\">\n    <strong>SVEGLIA IN SUONERIA!</strong>\n    <button @click=\"send({payload:{_ui_action:true,_cmd:true,cmd:'alarm_stop'}})\" style=\"background:#dc2626;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:700;\">Stop</button>\n  </div>\n\n  <div style=\"font-size:12px;color:#64748b;\">Stato globale: <strong :style=\"{color:msg?.payload?.enabled?'#0f766e':'#94a3b8'}\">{{ msg?.payload?.enabled ? 'ATTIVO' : 'DISATTIVO' }}</strong></div>\n\n  <div v-if=\"!(msg?.payload?.alarms && msg.payload.alarms.length)\" style=\"font-size:13px;color:#94a3b8;padding:6px 0;\">Nessuna sveglia configurata.</div>\n\n  <div v-for=\"a in (msg?.payload?.alarms || [])\" :key=\"a.id\" style=\"display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;\">\n    <div style=\"display:flex;align-items:center;gap:8px;\">\n      <strong style=\"font-size:18px;\">{{ String(a.hour).padStart(2,'0') }}:{{ String(a.minute).padStart(2,'0') }}</strong>\n      <span :style=\"{padding:'2px 7px',borderRadius:'999px',fontSize:'11px',fontWeight:700,background:a.enabled?'#dcfce7':'#e2e8f0',color:a.enabled?'#166534':'#475569'}\">{{ a.enabled ? 'ON' : 'OFF' }}</span>\n      <span v-if=\"a.is_sleep_alarm\" style=\"padding:2px 7px;border-radius:999px;fontSize:11px;font-weight:700;background:#e0e7ff;color:#3730a3;\">SONNO</span>\n      <span v-else-if=\"a.one_shot\" style=\"padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;background:#fef3c7;color:#92400e;\">1x</span>\n    </div>\n    <div style=\"display:flex;gap:6px;\">\n      <button @click=\"send({payload:{_ui_action:true,action:'toggle',id:a.id}})\" style=\"background:#0f766e;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;\">{{ a.enabled ? 'Disattiva' : 'Attiva' }}</button>\n      <button @click=\"send({payload:{_ui_action:true,action:'remove',id:a.id}})\" style=\"background:#ef4444;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;\">Elimina</button>\n    </div>\n  </div>\n</div>",
+    "templateScope": "local",
+    "className": "",
+    "x": 730,
+    "y": 920,
+    "wires": [
+      [
+        "fn_alarm_list_route"
+      ]
+    ]
+  },
+  {
+    "id": "fn_alarm_list_route",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Instrada azioni lista sveglie",
+    "func": "const p = msg.payload;\nif (!p || typeof p !== 'object' || !p._ui_action) return [null, null, null];\nif (p._cmd) {\n    return [null, { payload: { cmd: p.cmd } }, { payload: 'Stop sveglia inviato' }];\n}\nconst clean = { action: p.action, id: p.id };\nreturn [{ payload: clean }, null, { payload: `Azione sveglia (${p.action}) inviata` }];",
+    "outputs": 3,
+    "noerr": 0,
+    "x": 960,
+    "y": 920,
+    "wires": [
+      [
+        "mqtt_out_alarms_set"
+      ],
+      [
+        "mqtt_out_cmd"
+      ],
+      [
+        "ui_notify"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_alarms_set",
+    "type": "mqtt out",
+    "z": "tab_zendock",
+    "name": "PUB zendock/alarms/set",
+    "topic": "zendock/alarms/set",
+    "qos": "1",
+    "retain": "false",
+    "broker": "mqtt_emqx",
+    "x": 820,
+    "y": 1020,
+    "wires": []
+  },
+  {
+    "id": "mqtt_in_config_state",
+    "type": "mqtt in",
+    "z": "tab_zendock",
+    "name": "SUB zendock/config/state",
+    "topic": "zendock/config/state",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "mqtt_emqx",
+    "x": 160,
+    "y": 1170,
+    "wires": [
+      [
+        "fn_config_state_fanout"
+      ]
+    ]
+  },
+  {
+    "id": "fn_config_state_fanout",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Sync config.json ESP32 -> Widget Taratura",
+    "func": "const c = msg.payload;\nif (!c || typeof c !== 'object') return new Array(11).fill(null);\nconst out = [\n    c.lux_night_threshold !== undefined ? { payload: Number(c.lux_night_threshold) } : null,\n    c.hand_distance_cm !== undefined ? { payload: Number(c.hand_distance_cm) } : null,\n    c.buzzer_freq_hz !== undefined ? { payload: Number(c.buzzer_freq_hz) } : null,\n    c.buzzer_melody !== undefined ? { payload: String(c.buzzer_melody) } : null,\n    c.oled_sleep_sec !== undefined ? { payload: Number(c.oled_sleep_sec) } : null,\n    c.ir_logic !== undefined ? { payload: String(c.ir_logic) } : null,\n    c.ir_active_low !== undefined ? { payload: Boolean(c.ir_active_low) } : null,\n    c.hall_active_low !== undefined ? { payload: Boolean(c.hall_active_low) } : null,\n    c.lux_hysteresis !== undefined ? { payload: Number(c.lux_hysteresis) } : null,\n    c.shake_threshold_g !== undefined ? { payload: Number(c.shake_threshold_g) } : null,\n    {\n        payload: {\n            synced_at: new Date().toLocaleTimeString('it-IT'),\n            lux_night_threshold: c.lux_night_threshold,\n            lux_hysteresis: c.lux_hysteresis,\n            hand_distance_cm: c.hand_distance_cm,\n            buzzer_freq_hz: c.buzzer_freq_hz,\n            buzzer_melody: c.buzzer_melody,\n            oled_sleep_sec: c.oled_sleep_sec,\n            ir_logic: c.ir_logic,\n            ir_active_low: c.ir_active_low,\n            hall_active_low: c.hall_active_low,\n            shake_threshold_g: c.shake_threshold_g\n        }\n    }\n];\nreturn out;",
+    "outputs": 11,
+    "noerr": 0,
+    "x": 460,
+    "y": 1170,
+    "wires": [
+      [
+        "ui_sld_lux"
+      ],
+      [
+        "ui_sld_us"
+      ],
+      [
+        "ui_sld_buz_freq"
+      ],
+      [
+        "ui_dd_buz_melody"
+      ],
+      [
+        "ui_sld_oled_sleep"
+      ],
+      [
+        "ui_dd_ir_logic"
+      ],
+      [
+        "ui_sw_ir_active_low"
+      ],
+      [
+        "ui_sw_hall_active_low"
+      ],
+      [
+        "ui_sld_lux_hyst"
+      ],
+      [
+        "ui_sld_shake_g"
+      ],
+      [
+        "ui_tpl_config_summary"
+      ]
+    ]
+  },
+  {
+    "id": "ui_tpl_config_summary",
+    "type": "ui-template",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 1,
+    "width": 6,
+    "height": 2,
+    "name": "Stato Configurazione ESP32",
+    "format": "<div style=\"font-family:system-ui,-apple-system,sans-serif;font-size:12px;padding:8px 10px;border-radius:8px;background:#f0fdfa;border:1px solid #ccfbf1;color:#134e4a;\">\n  <div><strong>Configurazione sincronizzata con ESP32:</strong> {{ msg?.payload?.synced_at || 'In attesa di config/state...' }}</div>\n  <div v-if=\"msg?.payload?.synced_at\" style=\"margin-top:4px;color:#0f766e;\">\n    Lux &le; {{ msg.payload.lux_night_threshold }} (+{{ msg.payload.lux_hysteresis }}) | Mano &le; {{ msg.payload.hand_distance_cm }} cm | Buzzer {{ msg.payload.buzzer_freq_hz }} Hz ({{ msg.payload.buzzer_melody }}) | OLED {{ Math.round((msg.payload.oled_sleep_sec||60)/60) }}m | IR {{ msg.payload.ir_logic }}\n  </div>\n</div>",
+    "templateScope": "local",
+    "className": "",
+    "x": 850,
+    "y": 1150,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_sld_lux",
+    "type": "ui-slider",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 2,
+    "width": 6,
+    "height": 1,
+    "name": "Soglia Notte Lux (10-50)",
+    "label": "Luminosita Notte (10-50 lux)",
+    "min": 10,
+    "max": 50,
+    "step": 1,
+    "outs": "end",
+    "thumbLabel": true,
+    "topic": "lux_night_threshold",
+    "topicType": "str",
+    "passthru": false,
+    "x": 180,
+    "y": 1300,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_sld_us",
+    "type": "ui-slider",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 3,
+    "width": 6,
+    "height": 1,
+    "name": "Distanza Mano cm (5-20)",
+    "label": "Ultrasuoni Mano (5-20 cm)",
+    "min": 5,
+    "max": 20,
+    "step": 1,
+    "outs": "end",
+    "thumbLabel": true,
+    "topic": "hand_distance_cm",
+    "topicType": "str",
+    "passthru": false,
+    "x": 180,
+    "y": 1345,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_sld_buz_freq",
+    "type": "ui-slider",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 4,
+    "width": 6,
+    "height": 1,
+    "name": "Tono Buzzer Hz (600-2400)",
+    "label": "Tono Buzzer (600-2400 Hz)",
+    "min": 600,
+    "max": 2400,
+    "step": 20,
+    "outs": "end",
+    "thumbLabel": true,
+    "topic": "buzzer_freq_hz",
+    "topicType": "str",
+    "passthru": false,
+    "x": 180,
+    "y": 1390,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_dd_buz_melody",
+    "type": "ui-dropdown",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 5,
+    "width": 6,
+    "height": 1,
+    "name": "Melodia Buzzer",
+    "label": "Melodia Sveglia",
+    "options": [
+      {
+        "label": "Classic",
+        "value": "classic"
+      },
+      {
+        "label": "Chime",
+        "value": "chime"
+      },
+      {
+        "label": "Arpeggio",
+        "value": "arpeggio"
+      },
+      {
+        "label": "Urgent",
+        "value": "urgent"
+      },
+      {
+        "label": "Zen",
+        "value": "zen"
+      }
+    ],
+    "typeIsComboBox": false,
+    "msgTrigger": "onChange",
+    "topic": "buzzer_melody",
+    "topicType": "str",
+    "passthru": false,
+    "x": 180,
+    "y": 1435,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_sld_oled_sleep",
+    "type": "ui-slider",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 6,
+    "width": 6,
+    "height": 1,
+    "name": "Sleep OLED (60-300s)",
+    "label": "Spegnimento OLED (60-300 s / 1-5 min)",
+    "min": 60,
+    "max": 300,
+    "step": 60,
+    "outs": "end",
+    "thumbLabel": true,
+    "topic": "oled_sleep_sec",
+    "topicType": "str",
+    "passthru": false,
+    "x": 180,
+    "y": 1480,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_dd_ir_logic",
+    "type": "ui-dropdown",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 7,
+    "width": 6,
+    "height": 1,
+    "name": "Logica IR",
+    "label": "Logica Doppio IR",
+    "options": [
+      {
+        "label": "AND (entrambi i sensori)",
+        "value": "AND"
+      },
+      {
+        "label": "OR (almeno un sensore)",
+        "value": "OR"
+      }
+    ],
+    "typeIsComboBox": false,
+    "msgTrigger": "onChange",
+    "topic": "ir_logic",
+    "topicType": "str",
+    "passthru": false,
+    "x": 180,
+    "y": 1525,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_sw_ir_active_low",
+    "type": "ui-switch",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 8,
+    "width": 3,
+    "height": 1,
+    "name": "IR Active Low",
+    "label": "IR Active Low",
+    "onvalue": true,
+    "onvalueType": "bool",
+    "offvalue": false,
+    "offvalueType": "bool",
+    "topic": "ir_active_low",
+    "topicType": "str",
+    "passthru": false,
+    "decouple": false,
+    "layout": "row-spread",
+    "x": 180,
+    "y": 1570,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_sw_hall_active_low",
+    "type": "ui-switch",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 9,
+    "width": 3,
+    "height": 1,
+    "name": "Hall Active Low",
+    "label": "Hall Active Low",
+    "onvalue": true,
+    "onvalueType": "bool",
+    "offvalue": false,
+    "offvalueType": "bool",
+    "topic": "hall_active_low",
+    "topicType": "str",
+    "passthru": false,
+    "decouple": false,
+    "layout": "row-spread",
+    "x": 180,
+    "y": 1615,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_sld_lux_hyst",
+    "type": "ui-slider",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 10,
+    "width": 3,
+    "height": 1,
+    "name": "Isteresi Lux",
+    "label": "Isteresi Lux (1-15)",
+    "min": 1,
+    "max": 15,
+    "step": 1,
+    "outs": "end",
+    "thumbLabel": true,
+    "topic": "lux_hysteresis",
+    "topicType": "str",
+    "passthru": false,
+    "x": 180,
+    "y": 1660,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "ui_sld_shake_g",
+    "type": "ui-slider",
+    "z": "tab_zendock",
+    "group": "grp_sys_tuning",
+    "order": 11,
+    "width": 3,
+    "height": 1,
+    "name": "Soglia Shake (g)",
+    "label": "Shake Sveglia (0.3-2.0 g)",
+    "min": 0.3,
+    "max": 2.0,
+    "step": 0.1,
+    "outs": "end",
+    "thumbLabel": true,
+    "topic": "shake_threshold_g",
+    "topicType": "str",
+    "passthru": false,
+    "x": 180,
+    "y": 1705,
+    "wires": [
+      [
+        "fn_config_patch"
+      ]
+    ]
+  },
+  {
+    "id": "fn_config_patch",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Valida range & costruisci zendock/config/set",
+    "func": "const key = msg.topic;\nif (!key) return [null, null];\nlet val = msg.payload;\n\nconst ranges = {\n    lux_night_threshold: [10, 50, false],\n    hand_distance_cm: [5, 20, false],\n    buzzer_freq_hz: [600, 2400, true],\n    oled_sleep_sec: [60, 300, true],\n    lux_hysteresis: [0, 50, false],\n    shake_threshold_g: [0.3, 2.5, false]\n};\nconst allowedMelodies = ['classic', 'chime', 'arpeggio', 'urgent', 'zen'];\nconst allowedIr = ['AND', 'OR'];\n\nif (ranges[key]) {\n    const [lo, hi, isInt] = ranges[key];\n    let n = Number(val);\n    if (Number.isNaN(n)) return [null, null];\n    n = Math.max(lo, Math.min(hi, n));\n    val = isInt ? Math.round(n) : Number(n.toFixed(2));\n} else if (key === 'buzzer_melody') {\n    val = String(val).trim().toLowerCase();\n    if (!allowedMelodies.includes(val)) return [null, null];\n} else if (key === 'ir_logic') {\n    val = String(val).trim().toUpperCase();\n    if (!allowedIr.includes(val)) return [null, null];\n} else if (key === 'ir_active_low' || key === 'hall_active_low') {\n    val = Boolean(val);\n}\n\nconst patch = {};\npatch[key] = val;\nreturn [\n    { payload: patch },\n    { payload: `Parametro ${key} = ${val} inviato a ESP32` }\n];",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 540,
+    "y": 1480,
+    "wires": [
+      [
+        "mqtt_out_config_set"
+      ],
+      [
+        "ui_notify"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_config_set",
+    "type": "mqtt out",
+    "z": "tab_zendock",
+    "name": "PUB zendock/config/set",
+    "topic": "zendock/config/set",
+    "qos": "1",
+    "retain": "false",
+    "broker": "mqtt_emqx",
+    "x": 850,
+    "y": 1460,
+    "wires": []
+  },
+  {
+    "id": "mqtt_in_wifi_list",
+    "type": "mqtt in",
+    "z": "tab_zendock",
+    "name": "SUB zendock/wifi/list",
+    "topic": "zendock/wifi/list",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "mqtt_emqx",
+    "x": 160,
+    "y": 1820,
+    "wires": [
+      [
+        "ui_tpl_wifi_info"
+      ]
+    ]
+  },
+  {
+    "id": "ui_tpl_wifi_info",
+    "type": "ui-template",
+    "z": "tab_zendock",
+    "group": "grp_sys_net",
+    "order": 1,
+    "width": 6,
+    "height": 4,
+    "name": "Stato Wi-Fi & Reti Salvate",
+    "format": "<div style=\"font-family:system-ui,-apple-system,sans-serif;color:#1e293b;display:flex;flex-direction:column;gap:8px;font-size:13px;\">\n  <div style=\"padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;\">\n    <div><strong>Rete attiva:</strong> {{ msg?.payload?.active_ssid || 'Nessuna' }} <span v-if=\"msg?.payload?.ip\">({{ msg.payload.ip }})</span> <span v-if=\"msg?.payload?.rssi != null\">{{ msg.payload.rssi }} dBm</span></div>\n    <div><strong>Broker MQTT:</strong> {{ msg?.payload?.mqtt_broker || '-' }}:{{ msg?.payload?.mqtt_port || 1883 }}</div>\n  </div>\n  <div style=\"font-size:12px;font-weight:700;color:#475569;\">Reti salvate in wifi.json:</div>\n  <div v-if=\"!(msg?.payload?.saved_ssids && msg.payload.saved_ssids.length)\" style=\"font-size:12px;color:#94a3b8;\">Nessuna rete ricevuta da ESP32.</div>\n  <div v-for=\"ssid in (msg?.payload?.saved_ssids || [])\" :key=\"ssid\" style=\"display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:6px;background:#f8fafc;border:1px solid #e2e8f0;\">\n    <span><strong>{{ ssid }}</strong> <span v-if=\"ssid === msg?.payload?.active_ssid\" style=\"font-size:11px;color:#0f766e;font-weight:700;\">(attiva)</span></span>\n    <button @click=\"send({payload:{_ui_action:true,action:'remove',ssid}})\" style=\"background:#ef4444;color:#fff;border:none;border-radius:6px;padding:3px 9px;cursor:pointer;font-size:12px;\">Rimuovi</button>\n  </div>\n</div>",
+    "templateScope": "local",
+    "className": "",
+    "x": 460,
+    "y": 1820,
+    "wires": [
+      [
+        "fn_wifi_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_form_wifi_add",
+    "type": "ui-form",
+    "z": "tab_zendock",
+    "group": "grp_sys_net",
+    "order": 2,
+    "width": 6,
+    "height": 2,
+    "name": "Aggiungi Rete Wi-Fi",
+    "label": "Aggiungi / Aggiorna Wi-Fi (wifi.json)",
+    "options": [
+      {
+        "label": "SSID",
+        "key": "ssid",
+        "type": "text",
+        "required": true
+      },
+      {
+        "label": "Password",
+        "key": "password",
+        "type": "password",
+        "required": false
+      }
+    ],
+    "submit": "Salva Rete",
+    "cancel": "Annulla",
+    "resetOnSubmit": true,
+    "passthru": false,
+    "x": 170,
+    "y": 1880,
+    "wires": [
+      [
+        "fn_wifi_add"
+      ]
+    ]
+  },
+  {
+    "id": "fn_wifi_add",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Action add Wi-Fi",
+    "func": "const ssid = String(msg.payload.ssid || '').trim();\nif (!ssid) return null;\nmsg.payload = {\n    _ui_action: true,\n    action: 'add',\n    ssid,\n    password: String(msg.payload.password || '')\n};\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "x": 450,
+    "y": 1880,
+    "wires": [
+      [
+        "fn_wifi_notify"
+      ]
+    ]
+  },
+  {
+    "id": "fn_wifi_notify",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Pubblica Wi-Fi + Notifica",
+    "func": "const p = msg.payload;\nif (!p || !p._ui_action || !p.ssid) return [null, null];\nconst clean = p.action === 'remove'\n    ? { action: 'remove', ssid: p.ssid }\n    : { action: 'add', ssid: p.ssid, password: p.password || '' };\nconst verb = clean.action === 'remove' ? 'rimossa' : 'salvata';\nreturn [{ payload: clean }, { payload: `Rete Wi-Fi '${clean.ssid}' ${verb} su ESP32` }];",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 700,
+    "y": 1850,
+    "wires": [
+      [
+        "mqtt_out_wifi_set"
+      ],
+      [
+        "ui_notify"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_wifi_set",
+    "type": "mqtt out",
+    "z": "tab_zendock",
+    "name": "PUB zendock/wifi/set",
+    "topic": "zendock/wifi/set",
+    "qos": "1",
+    "retain": "false",
+    "broker": "mqtt_emqx",
+    "x": 960,
+    "y": 1840,
+    "wires": []
+  },
+  {
+    "id": "ui_tpl_clock_recovery",
+    "type": "ui-template",
+    "z": "tab_zendock",
+    "group": "grp_sys_net",
+    "order": 3,
+    "width": 6,
+    "height": 3,
+    "name": "Imposta Orario & Recovery Lancette",
+    "format": "<div style=\"font-family:system-ui,-apple-system,sans-serif;color:#1e293b;display:flex;flex-direction:column;gap:8px;padding:6px 2px;\">\n  <div style=\"font-size:12px;font-weight:700;color:#475569;\">Orologio Logico (24h) / Recovery Lancette Fisiche (12h)</div>\n  <div style=\"display:flex;gap:10px;align-items:center;\">\n    <label style=\"font-size:12px;\">Ore:\n      <input type=\"number\" v-model.number=\"hours\" min=\"0\" max=\"23\" style=\"width:64px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;margin-left:4px;\">\n    </label>\n    <label style=\"font-size:12px;\">Minuti:\n      <input type=\"number\" v-model.number=\"minutes\" min=\"0\" max=\"59\" style=\"width:64px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;margin-left:4px;\">\n    </label>\n  </div>\n  <div style=\"display:flex;gap:8px;flex-wrap:wrap;\">\n    <button @click=\"setClock('clock_set_logical')\" style=\"background:#0f766e;color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px;font-weight:600;\">Imposta Orario Logico</button>\n    <button @click=\"setClock('clock_set_mechanical')\" style=\"background:#475569;color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px;font-weight:600;\">Recovery Lancette (Meccanico)</button>\n  </div>\n</div>\n<script>\nexport default {\n    data() {\n        const now = new Date();\n        return {\n            hours: now.getHours(),\n            minutes: now.getMinutes()\n        };\n    },\n    methods: {\n        setClock(cmd) {\n            const h = Math.max(0, Math.min(23, Math.floor(Number(this.hours) || 0)));\n            const m = Math.max(0, Math.min(59, Math.floor(Number(this.minutes) || 0)));\n            this.send({ payload: { cmd, hours: h, minutes: m } });\n        }\n    }\n};\n</script>",
+    "templateScope": "local",
+    "className": "",
+    "x": 200,
+    "y": 1960,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_btn_time_sync_now",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_sys_net",
+    "order": 4,
+    "width": 3,
+    "height": 1,
+    "name": "Invia Ora PC",
+    "label": "Sync Ora PC",
+    "topic": "manual",
+    "topicType": "str",
+    "payload": "now",
+    "payloadType": "str",
+    "icon": "clock-check-outline",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 160,
+    "y": 2020,
+    "wires": [
+      [
+        "fn_build_time_sync"
+      ]
+    ]
+  },
+  {
+    "id": "ui_btn_soft_reset",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_sys_net",
+    "order": 5,
+    "width": 3,
+    "height": 1,
+    "name": "Soft Reset ESP32",
+    "label": "Soft Reset ESP32",
+    "payload": "{\"cmd\":\"soft_reset\"}",
+    "payloadType": "json",
+    "icon": "restart",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 170,
+    "y": 2070,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ]
+  }
+]

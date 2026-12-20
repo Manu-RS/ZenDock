@@ -8,6 +8,7 @@ class NetManager:
     STATE_WIFI_DISCONNECTED = "WIFI_DISCONNECTED"
     STATE_WIFI_CONNECTING = "WIFI_CONNECTING"
     STATE_MQTT_CONNECTING = "MQTT_CONNECTING"
+    STATE_MQTT_PROBING = "MQTT_PROBING"
     STATE_CONNECTED = "CONNECTED"
     STATE_BACKOFF = "BACKOFF"
 
@@ -39,26 +40,30 @@ class NetManager:
     STATS_ACK_TIMEOUT_MS = 15000
     STATS_BATCH_SIZE = 10
 
-    def __init__(self, config_manager, stats_buffer, callbacks=None, wlan=None, mqtt_factory=None):
+    def __init__(self, config_manager, stats_buffer, callbacks=None, wlan=None, mqtt_factory=None, initial_delay_ms=0, initial_ssid=None):
         self._cfg = config_manager
         self._buf = stats_buffer
         self._cb = dict(callbacks) if callbacks else {}
         self._wlan = wlan
         self._mqtt_factory = mqtt_factory
         self._mqtt = None
+        self._probe_s = None
 
-        self._state = self.STATE_WIFI_DISCONNECTED
+        self._state = self.STATE_WIFI_CONNECTING if initial_ssid else self.STATE_WIFI_DISCONNECTED
         self._ssid = None
-        self._pend_ssid = None
+        self._pend_ssid = initial_ssid
         self._q = []
         self._known = []
 
         self._backoff = self.BACKOFF_MIN_MS
+        self._init_t = NonBlockingTimer(int(initial_delay_ms), periodic=False, auto_start=int(initial_delay_ms) > 0)
         self._rec_t = NonBlockingTimer(self._backoff, periodic=False)
-        self._wifi_t = NonBlockingTimer(self.WIFI_CONNECT_TIMEOUT_MS, periodic=False)
+        self._wifi_t = NonBlockingTimer(self.WIFI_CONNECT_TIMEOUT_MS, periodic=False, auto_start=bool(initial_ssid))
+        self._probe_t = NonBlockingTimer(3000, periodic=False)
         self._tel_t = NonBlockingTimer(self.TELEMETRY_INTERVAL_MS, periodic=True)
         self._sync_t = NonBlockingTimer(self.STATS_SYNC_INTERVAL_MS, periodic=True)
         self._ping_t = NonBlockingTimer(self.MQTT_PING_INTERVAL_MS, periodic=True)
+        self._poll_t = NonBlockingTimer(100, periodic=True, auto_start=False)
         self._ack_t = NonBlockingTimer(self.STATS_ACK_TIMEOUT_MS, periodic=False)
 
         self._bseq = 0
@@ -97,7 +102,17 @@ class NetManager:
         except ImportError:
             return None
 
+    def _drop_probe(self):
+        if self._probe_s is not None:
+            try:
+                self._probe_s.close()
+            except Exception:
+                pass
+            self._probe_s = None
+        self._probe_t.stop()
+
     def _drop_mqtt(self):
+        self._drop_probe()
         if self._mqtt is not None:
             try:
                 self._mqtt.disconnect()
@@ -143,22 +158,96 @@ class NetManager:
             self._backoff_enter()
             return False
         if not self._q:
-            self.scan_known_networks()
-            self._q = [n["ssid"] for n in self._known]
+            if self._known:
+                self._q = [n["ssid"] for n in self._known]
+            else:
+                self._q = [
+                    n["ssid"] for n in self._cfg.get_wifi_config().get("networks", [])
+                    if n.get("ssid")
+                ]
         while self._q:
             cand = self._q.pop(0)
             pw = self._find_pw(cand)
             if pw is None:
                 continue
             try:
+                print("[net] WiFi ->", cand)
                 wlan.connect(cand, pw)
                 self._pend_ssid = cand
                 self._wifi_t.start()
                 self._state = self.STATE_WIFI_CONNECTING
                 return True
-            except Exception:
+            except Exception as e:
+                print("[net] WiFi err:", e)
                 continue
         self._backoff_enter()
+        return False
+
+    def _start_mqtt_probe(self):
+        if not self.is_wifi_connected():
+            self._ssid = None
+            self._state = self.STATE_WIFI_DISCONNECTED
+            return False
+        w = self._cfg.get_wifi_config()
+        broker = w.get("mqtt_broker", "")
+        if not broker:
+            self._backoff_enter()
+            return False
+        if self._mqtt_factory is not None:
+            return self._connect_mqtt()
+        port = int(w.get("mqtt_port", 1883))
+        self._drop_probe()
+        try:
+            import socket
+            gc.collect()
+            addr = socket.getaddrinfo(broker, port)[0][-1]
+            s = socket.socket()
+            s.setblocking(False)
+            try:
+                s.connect(addr)
+            except OSError as e:
+                if not e.args or e.args[0] not in (119, 115, 36):
+                    raise
+            self._probe_s = s
+            self._probe_t.start()
+            self._state = self.STATE_MQTT_PROBING
+            print("[net] MQTT probe ->", broker, port)
+            return True
+        except Exception as e:
+            print("[net] MQTT probe err:", e)
+            self._drop_probe()
+            self._backoff_enter()
+            return False
+
+    def _poll_mqtt_probe(self):
+        if not self.is_wifi_connected():
+            self._drop_probe()
+            self._ssid = None
+            self._state = self.STATE_WIFI_DISCONNECTED
+            return False
+        if self._probe_s is None:
+            self._state = self.STATE_MQTT_CONNECTING
+            return False
+        try:
+            import select
+            _, wr, er = select.select([], [self._probe_s], [self._probe_s], 0)
+            if er:
+                print("[net] MQTT rifiutato (EMQX spento?)")
+                self._drop_probe()
+                self._backoff_enter()
+                return False
+            if wr:
+                self._drop_probe()
+                return self._connect_mqtt()
+        except Exception as e:
+            print("[net] MQTT probe err:", e)
+            self._drop_probe()
+            self._backoff_enter()
+            return False
+        if self._probe_t.is_expired():
+            print("[net] MQTT timeout (firewall/porta 1883?)")
+            self._drop_probe()
+            self._backoff_enter()
         return False
 
     def _connect_mqtt(self):
@@ -170,22 +259,30 @@ class NetManager:
         w = self._cfg.get_wifi_config()
         broker = w.get("mqtt_broker", "")
         if fac is None or not broker:
+            if fac is None:
+                print("[net] umqtt.simple mancante")
             self._backoff_enter()
             return False
 
         self._drop_mqtt()
         try:
+            port = int(w.get("mqtt_port", 1883))
+            print("[net] MQTT ->", broker, port)
             c = fac(
                 w.get("client_id", "zendock-esp32"),
                 broker,
-                port=int(w.get("mqtt_port", 1883)),
+                port=port,
                 user=w.get("mqtt_user") or None,
                 password=w.get("mqtt_pass") or None,
                 keepalive=self.MQTT_KEEPALIVE_SEC,
             )
             c.set_last_will(self.TOPIC_LWT.encode("utf-8"), b"offline", retain=True, qos=1)
             c.set_callback(self._on_msg)
-            c.connect()
+            gc.collect()
+            try:
+                c.connect(clean_session=True, timeout=3)
+            except TypeError:
+                c.connect()
             for t in self.INBOUND_TOPICS:
                 c.subscribe(t.encode("utf-8"), qos=1)
             self._mqtt = c
@@ -197,11 +294,13 @@ class NetManager:
             self._publish(self.TOPIC_LWT, b"online", retain=True, qos=1)
             self.publish_config_state()
             self.publish_wifi_list()
+            print("[net] MQTT OK")
             cb = self._cb.get("on_mqtt_connected")
             if callable(cb):
                 cb()
             return True
-        except Exception:
+        except Exception as e:
+            print("[net] MQTT err:", e)
             self._drop_mqtt()
             self._backoff_enter()
             return False
@@ -265,6 +364,9 @@ class NetManager:
             self._call("on_cmd", p)
 
     def update(self, telemetry_data=None):
+        if self._init_t.is_running() and not self._init_t.is_expired():
+            return self._state
+
         st = self._state
         if st == self.STATE_WIFI_DISCONNECTED:
             if self.is_wifi_connected():
@@ -278,30 +380,50 @@ class NetManager:
                 self._wifi_t.stop()
                 self._backoff = self.BACKOFF_MIN_MS
                 self._state = self.STATE_MQTT_CONNECTING
+                print("[net] WiFi OK:", self._ssid, self.get_ip())
+                cb = self._cb.get("on_wifi_connected")
+                if callable(cb):
+                    cb()
             elif self._wifi_t.is_expired():
+                st_code = None
+                try:
+                    st_code = self._wlan.status()
+                    self._wlan.disconnect()
+                except Exception:
+                    pass
+                print("[net] WiFi timeout:", self._pend_ssid, "status:", st_code)
                 self._pend_ssid = None
                 if self._q:
                     self._next_wifi()
                 else:
                     self._backoff_enter()
         elif st == self.STATE_MQTT_CONNECTING:
-            self._connect_mqtt()
+            self._start_mqtt_probe()
+        elif st == self.STATE_MQTT_PROBING:
+            self._poll_mqtt_probe()
         elif st == self.STATE_CONNECTED:
             if not self.is_wifi_connected():
+                print("[net] WiFi perso")
                 self._drop_mqtt()
                 self._ssid = None
                 self._state = self.STATE_WIFI_DISCONNECTED
                 return self._state
             try:
-                self._mqtt.check_msg()
+                if not self._poll_t.is_running() or self._poll_t.is_expired() or self._inflight is not None:
+                    if not self._poll_t.is_running():
+                        self._poll_t.start()
+                    self._mqtt.check_msg()
                 if self._ping_t.is_expired():
                     self._mqtt.ping()
-            except Exception:
+            except Exception as e:
+                print("[net] MQTT drop:", e)
                 self._drop_mqtt()
                 self._backoff_enter()
                 return self._state
             if telemetry_data is not None and self._tel_t.is_expired():
-                self.publish_telemetry(telemetry_data)
+                data = telemetry_data() if callable(telemetry_data) else telemetry_data
+                if data is not None:
+                    self.publish_telemetry(data)
             if self._inflight is not None and self._ack_t.is_expired():
                 self._inflight = None
             if self._inflight is None and (self._force_sync or self._sync_t.is_expired()):
@@ -322,10 +444,12 @@ class NetManager:
             return []
         best = {}
         try:
+            gc.collect()
             res = wlan.scan()
-        except Exception:
-            self._known = []
-            return []
+        except Exception as e:
+            print("[net] scan err:", e)
+            self._known = [{"ssid": s, "rssi": 0, "channel": 0} for s in saved]
+            return [dict(x) for x in self._known]
         for item in res:
             if not item:
                 continue
