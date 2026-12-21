@@ -27,7 +27,6 @@ BUILD_DIR = "build_mpy"
 SOURCE_ORDER = (
     "tools/non_blocking_timer.py",
     "tools/debouncer.py",
-    "tools/hysteresis_switch.py",
     "driver/ssd1306.py",
     "sensors/buzzer.py",
     "sensors/dht22.py",

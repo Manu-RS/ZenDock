@@ -124,8 +124,7 @@ ZenDock/
 ├── tools/                         # Utility trasversali riusabili
 │   ├── __init__.py
 │   ├── non_blocking_timer.py      # NonBlockingTimer (periodic / one-shot su ticks_ms)
-│   ├── debouncer.py               # Debouncer (50-100ms anti-rimbalzo / anti-glitch Wi-Fi)
-│   └── hysteresis_switch.py       # HysteresisSwitch (isteresi Lux Day/Night)
+│   └── debouncer.py               # Debouncer (50-100ms anti-rimbalzo / anti-glitch Wi-Fi)
 ├── sensors/                       # Layer Hardware (12 driver PEP 8 joined_lower)
 │   ├── __init__.py
 │   ├── buzzer.py                  # Buzzer (coda non bloccante, profilo uniforme)
@@ -168,7 +167,6 @@ flowchart TD
     subgraph Tools["tools/"]
         NBT["NonBlockingTimer"]
         DEB["Debouncer"]
-        HYS["HysteresisSwitch"]
     end
 
     subgraph Sensors["sensors/ (12 Driver / 19 GPIO)"]
@@ -307,12 +305,12 @@ flowchart TD
 ## 4. Roadmap Gerarchica di Implementazione (Macro-Fasi e Sotto-Fasi)
 
 ### Macro-Fase 1 — Foundation (`tools/`) & Refactoring Attuatori/Meccanica — COMPLETATA
-- **1.1 — Utility `tools/` (COMPLETATA):** implementati `NonBlockingTimer`, `Debouncer`, `HysteresisSwitch` + test unitari (rimosso `tools/timer.py` legacy).
+- **1.1 — Utility `tools/` (COMPLETATA):** implementati `NonBlockingTimer`, `Debouncer` + test unitari (rimosso `tools/timer.py` legacy; isteresi Day/Night integrata direttamente in `Gy2561`).
 - **1.2 — Attuatori Non Bloccanti (`servo.py`, `led.py`, `buzzer.py`) (COMPLETATA):** auto-release PWM servo, migrazione `Led` a `NonBlockingTimer`, `Buzzer` con coda melodie non bloccante (tono configurabile `600–2400 Hz`, default `880 Hz` + set `MELODIES` a note fisse), implementazione `LedManager` (priorità Sveglia > Avvisi > Telefono IR).
 - **1.3 — Stepper, Orologio & Sportello (`step_motor.py`, `clock.py`, `sportello.py`) (COMPLETATA):** rimozione di ogni `utime.sleep()` da `StepMotor`/`Clock` tramite `NonBlockingTimer`; integrazione verifica fisica `HallSensor` (`1 = chiuso`, `0 = aperto`) in `Sportello` con angoli `10°` aperto / `180°` chiuso.
 
 ### Macro-Fase 2 — Driver Sensori Hardware (`sensors/`) — COMPLETATA & COLLAUDATA
-- **2.1 — Bus I2C (`gy2561.py`, `mpu6050.py`):** driver TSL2561 (`0x39`, default `15 lux` / isteresi `5 lux`, range `10–50 lux`) + `HysteresisSwitch`; driver MPU-6050 (`0x68`, Shake `0.8 g`, Tamper `0.45 g`).
+- **2.1 — Bus I2C (`gy2561.py`, `mpu6050.py`):** driver TSL2561 (`0x39`, default `15 lux` / isteresi `5 lux`, range `10–50 lux`) con isteresi integrata; driver MPU-6050 (`0x68`, Shake `0.8 g`, Tamper `0.45 g`).
 - **2.2 — Ingressi Digitali Polling/Debounce (`hall_sensor.py`, `ir_dock.py`, `pir_sensor.py`):** polling + `Debouncer` (`HallSensor` con `active_low=False`, `IrDock` con `AND`/`active_low=True`, `PirSensor` su `GPIO 39` con finestra di wake-up `1500–3700 ms` anti-falsi trigger lontani).
 - **2.3 — Temporizzati & Protocollo (`dht22.py`, `ultrasonic.py`):** wrapper robusto `dht.DHT22` su `GPIO 4` con cache; driver `HC-SR04` (`GPIO 18`/`34`, timeout 12 ms + mediana, mano default `10 cm`, range `5–20 cm`).
 - **2.4 — Encoder Multi-Click & Soft Reset 7s (`rotary_encoder.py`):** ISR minimale solo interi su `CLK`/`DT` (`32`/`33`, polarità allineata `+1 CW / -1 CCW`); polling su `SW` (`19`) per **1/2/3 click** e **hold > 7s**.

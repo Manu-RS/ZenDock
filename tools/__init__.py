@@ -1,6 +1,5 @@
 _EXPORTS = {
     "Debouncer": "tools.debouncer",
-    "HysteresisSwitch": "tools.hysteresis_switch",
     "NonBlockingTimer": "tools.non_blocking_timer",
 }
 

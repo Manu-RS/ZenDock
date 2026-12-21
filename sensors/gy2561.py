@@ -1,4 +1,3 @@
-from tools.hysteresis_switch import HysteresisSwitch
 from tools.non_blocking_timer import NonBlockingTimer
 
 
@@ -51,13 +50,12 @@ class Gy2561:
         self._gain = gain
         self._integration_time = integration_time
         self._timer = NonBlockingTimer(read_interval_ms, periodic=True)
-        self._hysteresis = HysteresisSwitch(
-            lux_night_threshold,
-            lux_night_threshold + max(0.0, float(lux_hysteresis)),
-            initial_state=False,
-        )
+        enter = float(lux_night_threshold)
+        self._enter_threshold = enter
+        self._exit_threshold = enter + max(0.0, float(lux_hysteresis))
         self._last_lux = 0.0
         self._available = False
+        self._night_mode = False
         self._mode_changed = False
 
     # Scrive un byte nel registro TSL2561 specificato
@@ -143,8 +141,13 @@ class Gy2561:
         if lux is None:
             return False
 
-        self._hysteresis.update(lux)
-        self._mode_changed = self._hysteresis.changed()
+        prev_mode = self._night_mode
+        if not self._night_mode and lux <= self._enter_threshold:
+            self._night_mode = True
+        elif self._night_mode and lux >= self._exit_threshold:
+            self._night_mode = False
+
+        self._mode_changed = self._night_mode != prev_mode
         return True
 
     # Restituisce l'ultimo valore valido in Lux
@@ -153,7 +156,7 @@ class Gy2561:
 
     # Restituisce True se il sistema e in modalita Notte (sfondo OLED nero)
     def is_night_mode(self):
-        return self._hysteresis.get_state()
+        return self._night_mode
 
     # Restituisce True se lo stato Day/Night e cambiato nell'ultimo update
     def mode_changed(self):
@@ -165,7 +168,8 @@ class Gy2561:
         if hyst < 0:
             raise ValueError("lux_hysteresis must be non-negative.")
         enter = float(lux_night_threshold)
-        self._hysteresis.set_thresholds(enter, enter + hyst)
+        self._enter_threshold = enter
+        self._exit_threshold = enter + hyst
 
     # Spegne il chip TSL2561 al termine dell'utilizzo
     def deinit(self):

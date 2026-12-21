@@ -1,12 +1,12 @@
 import unittest
 
-from mocks import CLOCK, FakePin, install_micropython_shims
+from mocks import CLOCK, FakeI2C, FakePin, install_micropython_shims
 
 install_micropython_shims()
 
 
-from tools import Debouncer, HysteresisSwitch, NonBlockingTimer  # noqa: E402
-from sensors import Buzzer, HallSensor, Led, Servo, StepMotor  # noqa: E402
+from tools import Debouncer, NonBlockingTimer  # noqa: E402
+from sensors import Buzzer, Gy2561, HallSensor, Led, Servo, StepMotor  # noqa: E402
 from modules import Clock, LedManager, Sportello  # noqa: E402
 
 
@@ -61,15 +61,66 @@ class TestTools(unittest.TestCase):
         self.assertFalse(deb.update(False))
         self.assertTrue(deb.fell())
 
-    def test_hysteresis_switch_day_night(self):
-        sw = HysteresisSwitch(15.0, 20.0, initial_state=False)
-        self.assertFalse(sw.update(18.0))
-        self.assertTrue(sw.update(15.0))
-        self.assertTrue(sw.changed())
-        self.assertTrue(sw.update(19.9))  # Resta nella banda morta
-        self.assertFalse(sw.changed())
-        self.assertFalse(sw.update(20.0))
-        self.assertTrue(sw.changed())
+
+class TestGy2561(unittest.TestCase):
+
+    def setUp(self):
+        CLOCK.reset(1000)
+
+    def _set_raw(self, i2c, ch0, ch1=0):
+        i2c.memory[(Gy2561.DEFAULT_ADDR, Gy2561.CMD_BIT | Gy2561.REG_DATA0LOW)] = bytes(
+            [ch0 & 0xFF, (ch0 >> 8) & 0xFF]
+        )
+        i2c.memory[(Gy2561.DEFAULT_ADDR, Gy2561.CMD_BIT | Gy2561.REG_DATA1LOW)] = bytes(
+            [ch1 & 0xFF, (ch1 >> 8) & 0xFF]
+        )
+
+    def test_day_night_hysteresis_and_thresholds(self):
+        i2c = FakeI2C()
+        sensor = Gy2561(
+            i2c,
+            read_interval_ms=500,
+            lux_night_threshold=15.0,
+            lux_hysteresis=5.0,
+        )
+        self.assertTrue(sensor.init_sensor())
+
+        # ~17.42 lux: resta in modalita Giorno (sotto soglia uscita, sopra soglia ingresso)
+        self._set_raw(i2c, 9)
+        self.assertTrue(sensor.update())
+        self.assertFalse(sensor.is_night_mode())
+        self.assertFalse(sensor.mode_changed())
+
+        # ~13.55 lux <= 15.0: entra in modalita Notte
+        CLOCK.advance(500)
+        self._set_raw(i2c, 7)
+        self.assertTrue(sensor.update())
+        self.assertTrue(sensor.is_night_mode())
+        self.assertTrue(sensor.mode_changed())
+
+        # ~19.36 lux nella banda morta (15.0 < lux < 20.0): resta Notte
+        CLOCK.advance(500)
+        self._set_raw(i2c, 10)
+        self.assertTrue(sensor.update())
+        self.assertTrue(sensor.is_night_mode())
+        self.assertFalse(sensor.mode_changed())
+
+        # ~21.30 lux >= 20.0: torna in modalita Giorno
+        CLOCK.advance(500)
+        self._set_raw(i2c, 11)
+        self.assertTrue(sensor.update())
+        self.assertFalse(sensor.is_night_mode())
+        self.assertTrue(sensor.mode_changed())
+
+        # Aggiornamento soglie a runtime e validazione isteresi negativa
+        sensor.set_thresholds(25.0, 10.0)
+        CLOCK.advance(500)
+        self.assertTrue(sensor.update())
+        self.assertTrue(sensor.is_night_mode())
+        self.assertTrue(sensor.mode_changed())
+
+        with self.assertRaises(ValueError):
+            sensor.set_thresholds(15.0, -1.0)
 
 
 class TestServo(unittest.TestCase):
