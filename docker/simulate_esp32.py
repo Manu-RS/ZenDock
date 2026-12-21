@@ -212,7 +212,10 @@ class VirtualZenDockEsp32:
             {"id": 2, "hour": 8, "minute": 15, "enabled": False, "one_shot": True, "is_sleep_alarm": False},
         ]
         self.next_alarm_id = 3
-        self.wifi_saved = ["ZenDock-Hotspot", "Casa-WiFi"]
+        self.wifi_networks = [
+            {"ssid": "ZenDock-Hotspot", "mqtt_broker": "192.168.137.1", "mqtt_port": 1883},
+            {"ssid": "Casa-WiFi", "mqtt_broker": "192.168.1.7"},
+        ]
         self.active_ssid = "ZenDock-Hotspot"
         self.ip = "192.168.137.42"
         self.mqtt_broker = host
@@ -264,15 +267,20 @@ class VirtualZenDockEsp32:
         self.client.publish("zendock/alarms/state", payload, qos=1, retain=True)
 
     def publish_wifi_list(self):
+        ssids = [n["ssid"] for n in self.wifi_networks]
+        active_net = next((n for n in self.wifi_networks if n["ssid"] == self.active_ssid), {})
         payload = {
             "connected": True,
             "active_ssid": self.active_ssid,
             "ip": self.ip,
             "rssi": random.randint(-58, -46),
-            "saved_ssids": self.wifi_saved,
-            "available_known": [{"ssid": s, "rssi": -52, "channel": 6} for s in self.wifi_saved],
-            "mqtt_broker": self.mqtt_broker,
-            "mqtt_port": self.mqtt_port,
+            "saved_ssids": ssids,
+            "saved_networks": [dict(n) for n in self.wifi_networks],
+            "available_known": [{"ssid": s, "rssi": -52, "channel": 6} for s in ssids],
+            "mqtt_broker": active_net.get("mqtt_broker", self.mqtt_broker),
+            "mqtt_port": active_net.get("mqtt_port", self.mqtt_port),
+            "default_mqtt_broker": self.mqtt_broker,
+            "default_mqtt_port": self.mqtt_port,
         }
         self.client.publish("zendock/wifi/list", payload, qos=1, retain=True)
 
@@ -409,10 +417,30 @@ class VirtualZenDockEsp32:
             print(f"[SIM] RX WIFI SET: {data}")
             act = str(data.get("action", "")).lower()
             ssid = str(data.get("ssid", "")).strip()
-            if act == "add" and ssid and ssid not in self.wifi_saved:
-                self.wifi_saved.append(ssid)
-            elif act == "remove" and ssid in self.wifi_saved:
-                self.wifi_saved = [s for s in self.wifi_saved if s != ssid]
+            if act in ("add", "upsert", "set") and ssid:
+                target = next((n for n in self.wifi_networks if n["ssid"] == ssid), None)
+                if target is None:
+                    target = {"ssid": ssid}
+                    self.wifi_networks.append(target)
+                if "mqtt_broker" in data:
+                    b = str(data.get("mqtt_broker") or "").strip()
+                    if b:
+                        target["mqtt_broker"] = b
+                    else:
+                        target.pop("mqtt_broker", None)
+                if "mqtt_port" in data:
+                    ps = str(data.get("mqtt_port") if data.get("mqtt_port") is not None else "").strip()
+                    if ps:
+                        try:
+                            p = int(ps)
+                            if 1 <= p <= 65535:
+                                target["mqtt_port"] = p
+                        except ValueError:
+                            pass
+                    else:
+                        target.pop("mqtt_port", None)
+            elif act in ("remove", "delete") and ssid:
+                self.wifi_networks = [n for n in self.wifi_networks if n["ssid"] != ssid]
             self.publish_wifi_list()
 
 

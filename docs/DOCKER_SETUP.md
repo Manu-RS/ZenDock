@@ -191,8 +191,15 @@ Dalla cartella principale `ZenDock`:
    {
      "networks": [
        {
-         "ssid": "NOME_TUA_RETE_O_HOTSPOT",
-         "password": "TUA_PASSWORD"
+         "ssid": "NOME_HOTSPOT_PC",
+         "password": "TUA_PASSWORD_HOTSPOT",
+         "mqtt_broker": "192.168.137.1",
+         "mqtt_port": 1883
+       },
+       {
+         "ssid": "NOME_WIFI_CASA",
+         "password": "TUA_PASSWORD_CASA",
+         "mqtt_broker": "192.168.1.7"
        }
      ],
      "mqtt_broker": "192.168.137.1",
@@ -202,7 +209,7 @@ Dalla cartella principale `ZenDock`:
      "client_id": "zendock-esp32"
    }
    ```
-   *(Il file `wifi.json` è in `.gitignore` per non pubblicare le tue password su GitHub).*
+   *(I campi `mqtt_broker` e `mqtt_port` dentro ciascuna rete sono opzionali: se omessi, ZenDock usa quelli globali di fallback in fondo al file. Il file `wifi.json` è in `.gitignore` per non pubblicare le tue password su GitHub).*
 
 3. Carica `wifi.json` sull'ESP32 insieme al firmware: non appena l'ESP32 si connette al Wi-Fi, comparirà **`ESP32 ONLINE`** nella scheda *Live & Controllo*.
 

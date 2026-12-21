@@ -186,6 +186,57 @@ class TestConfigManager(unittest.TestCase):
         self.assertEqual(cm2.next_stat_id(), 1)
         self.assertEqual(cm2.next_stat_id(), 2)
 
+    def test_per_network_mqtt_broker_and_port_with_fallback_and_persistence(self):
+        # Imposta fallback globale
+        self.cm.update_wifi_config({"mqtt_broker": "192.168.137.1", "mqtt_port": 1883})
+
+        # Aggiunge rete con broker e porta specifici: non deve sovrascrivere il fallback globale
+        self.cm.update_wifi_config({
+            "action": "add",
+            "ssid": "Casa",
+            "password": "casa-secret",
+            "mqtt_broker": "192.168.1.7",
+            "mqtt_port": 1884,
+        })
+        self.cm.update_wifi_config({
+            "action": "add",
+            "ssid": "Hotspot",
+            "password": "hs-secret",
+        })
+
+        self.assertEqual(self.cm.get_mqtt_target("Casa"), ("192.168.1.7", 1884))
+        self.assertEqual(self.cm.get_mqtt_target("Hotspot"), ("192.168.137.1", 1883))
+        self.assertEqual(self.cm.get_mqtt_target(None), ("192.168.137.1", 1883))
+
+        # Aggiornamento del solo broker preserva la password salvata
+        self.cm.update_wifi_config({
+            "action": "add",
+            "ssid": "Casa",
+            "mqtt_broker": "192.168.1.25",
+            "mqtt_port": "",
+        })
+        self.assertEqual(self.cm.get_mqtt_target("Casa"), ("192.168.1.25", 1883))
+        nets = {n["ssid"]: n for n in self.cm.get_wifi_config()["networks"]}
+        self.assertEqual(nets["Casa"]["password"], "casa-secret")
+        self.assertNotIn("mqtt_port", nets["Casa"])
+
+        # Ricarica da disco e verifica persistenza + assenza password in get_public_wifi_info
+        cm2 = ConfigManager(self.cfg_path, self.wifi_path, self.clk_path)
+        cm2.load_all()
+        self.assertEqual(cm2.get_mqtt_target("Casa"), ("192.168.1.25", 1883))
+        self.assertEqual(cm2.get_mqtt_target("Hotspot"), ("192.168.137.1", 1883))
+        pub = cm2.get_public_wifi_info()
+        self.assertEqual(pub["networks"], [
+            {"ssid": "Casa", "mqtt_broker": "192.168.1.25"},
+            {"ssid": "Hotspot"},
+        ])
+        self.assertNotIn("casa-secret", json.dumps(pub))
+        self.assertNotIn("hs-secret", json.dumps(pub))
+
+        # Rimozione broker per-rete torna al fallback globale
+        cm2.update_wifi_config({"action": "add", "ssid": "Casa", "mqtt_broker": ""})
+        self.assertEqual(cm2.get_mqtt_target("Casa"), ("192.168.137.1", 1883))
+
 
 class TestStatsBuffer(unittest.TestCase):
 
@@ -469,6 +520,56 @@ class TestNetManager(unittest.TestCase):
         self.assertEqual(self.net.update(), NetManager.STATE_WIFI_CONNECTING)
         self.assertFalse(scan_called[0])
         self.assertEqual(self.wlan.connect_calls[-1], ("WeakHome", "pw1"))
+
+    def test_per_network_mqtt_broker_selection_and_live_update(self):
+        self.cm.update_wifi_config({
+            "networks": [
+                {"ssid": "WeakHome", "password": "pw1", "mqtt_broker": "192.168.1.50", "mqtt_port": 1885},
+                {"ssid": "FastHotspot", "password": "pw2"},
+            ],
+            "mqtt_broker": "192.168.137.1",
+            "mqtt_port": 1883,
+            "client_id": "zendock-test",
+        })
+
+        # Connessione a WeakHome -> usa broker/porta specifici di WeakHome
+        self.assertEqual(self.net.update(), NetManager.STATE_WIFI_CONNECTING)
+        self.wlan._connected = True
+        self.assertEqual(self.net.update(), NetManager.STATE_MQTT_CONNECTING)
+        self.assertEqual(self.net.update(), NetManager.STATE_CONNECTED)
+        c1 = self.created_clients[-1]
+        self.assertEqual((c1.server, c1.port), ("192.168.1.50", 1885))
+
+        wifi_msgs = [json.loads(m.decode()) for t, m, _, _ in c1.published if t == b"zendock/wifi/list"]
+        self.assertEqual(wifi_msgs[-1]["mqtt_broker"], "192.168.1.50")
+        self.assertEqual(wifi_msgs[-1]["mqtt_port"], 1885)
+        self.assertEqual(wifi_msgs[-1]["default_mqtt_broker"], "192.168.137.1")
+        self.assertEqual(wifi_msgs[-1]["saved_networks"], [
+            {"ssid": "WeakHome", "mqtt_broker": "192.168.1.50", "mqtt_port": 1885},
+            {"ssid": "FastHotspot"},
+        ])
+        self.assertNotIn("pw1", json.dumps(wifi_msgs[-1]))
+
+        # Cambio rete verso FastHotspot -> usa fallback globale
+        self.assertTrue(self.net.connect_to_ssid("FastHotspot"))
+        self.wlan._connected = True
+        self.assertEqual(self.net.update(), NetManager.STATE_MQTT_CONNECTING)
+        self.assertEqual(self.net.update(), NetManager.STATE_CONNECTED)
+        c2 = self.created_clients[-1]
+        self.assertEqual((c2.server, c2.port), ("192.168.137.1", 1883))
+
+        # Modifica broker di un'altra rete via MQTT -> connessione attiva invariata
+        c2.incoming.append((b"zendock/wifi/set", b'{"action":"add","ssid":"WeakHome","mqtt_broker":"192.168.1.99"}'))
+        self.assertEqual(self.net.update(), NetManager.STATE_CONNECTED)
+        self.assertTrue(self.net.is_mqtt_connected())
+
+        # Modifica broker della rete attiva via MQTT -> riconnette al nuovo broker
+        c2.incoming.append((b"zendock/wifi/set", b'{"action":"add","ssid":"FastHotspot","mqtt_broker":"10.0.0.99","mqtt_port":1890}'))
+        CLOCK.advance(100)
+        self.assertEqual(self.net.update(), NetManager.STATE_MQTT_CONNECTING)
+        self.assertEqual(self.net.update(), NetManager.STATE_CONNECTED)
+        c3 = self.created_clients[-1]
+        self.assertEqual((c3.server, c3.port), ("10.0.0.99", 1890))
 
     def test_wifi_oom_oserror_enters_backoff_without_crashing(self):
         import sys

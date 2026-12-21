@@ -383,19 +383,24 @@ class NetManager:
                 return (host, int(port))
         return socket.getaddrinfo(host, int(port))[0][-1]
 
+    def _get_mqtt_target(self):
+        ssid = self.get_active_ssid()
+        if hasattr(self._cfg, "get_mqtt_target"):
+            return self._cfg.get_mqtt_target(ssid)
+        w = self._cfg.get_wifi_config()
+        return w.get("mqtt_broker", ""), int(w.get("mqtt_port", 1883))
+
     def _start_mqtt_probe(self):
         if not self.is_wifi_connected():
             self._ssid = None
             self._state = self.STATE_WIFI_DISCONNECTED
             return False
-        w = self._cfg.get_wifi_config()
-        broker = w.get("mqtt_broker", "")
+        broker, port = self._get_mqtt_target()
         if not broker:
             self._backoff_enter()
             return False
         if self._mqtt_factory is not None:
             return self._connect_mqtt()
-        port = int(w.get("mqtt_port", 1883))
         self._drop_probe()
         try:
             gc.collect()
@@ -472,7 +477,7 @@ class NetManager:
             return False
         fac = self._get_factory()
         w = self._cfg.get_wifi_config()
-        broker = w.get("mqtt_broker", "")
+        broker, port = self._get_mqtt_target()
         if fac is None or not broker:
             if sock is not None:
                 try:
@@ -485,7 +490,6 @@ class NetManager:
         self._drop_mqtt()
         c = None
         try:
-            port = int(w.get("mqtt_port", 1883))
             print("[net] MQTT ->", broker, port)
             c = fac(
                 w.get("client_id", "zendock-esp32"),
@@ -596,9 +600,13 @@ class NetManager:
                 self._call("on_config_updated", app)
         elif ts == self.TOPIC_WIFI_SET and isinstance(p, dict):
             try:
+                prev = self._get_mqtt_target()
                 self._cfg.update_wifi_config(p)
                 self.publish_wifi_list()
                 self._call("on_wifi_updated", p)
+                if self._get_mqtt_target() != prev:
+                    self._drop_mqtt()
+                    self._state = self.STATE_MQTT_CONNECTING
             except ValueError:
                 pass
         elif ts == self.TOPIC_TIME_SYNC:
@@ -665,10 +673,12 @@ class NetManager:
                         self._poll_t.start()
                     if self._mqtt_factory is None:
                         for _ in range(8):
-                            if self._mqtt.check_msg() is None:
+                            if self._mqtt is None or self._mqtt.check_msg() is None:
                                 break
                     else:
                         self._mqtt.check_msg()
+                if self._state != self.STATE_CONNECTED or self._mqtt is None:
+                    return self._state
                 if self._ping_t.is_expired():
                     self._mqtt.ping()
             except Exception as e:
@@ -788,15 +798,19 @@ class NetManager:
 
     def publish_wifi_list(self):
         pub = self._cfg.get_public_wifi_info()
+        broker, port = self._get_mqtt_target()
         return self._publish(self.TOPIC_WIFI_LIST, {
             "connected": self.is_wifi_connected(),
             "active_ssid": self.get_active_ssid(),
             "ip": self.get_ip(),
             "rssi": self.get_rssi(),
             "saved_ssids": pub["ssids"],
+            "saved_networks": pub.get("networks", []),
             "available_known": self.get_available_known_networks(),
-            "mqtt_broker": pub["mqtt_broker"],
-            "mqtt_port": pub["mqtt_port"],
+            "mqtt_broker": broker,
+            "mqtt_port": port,
+            "default_mqtt_broker": pub["mqtt_broker"],
+            "default_mqtt_port": pub["mqtt_port"],
         }, retain=True, qos=1)
 
     def trigger_stats_sync(self):

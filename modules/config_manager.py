@@ -154,6 +154,40 @@ class ConfigManager:
             return [dict(x) if isinstance(x, dict) else x for x in val]
         return val
 
+    @staticmethod
+    def _parse_port(val):
+        if val is None or isinstance(val, bool):
+            return None
+        s = str(val).strip()
+        if not s:
+            return None
+        p = int(s)
+        if not (1 <= p <= 65535):
+            raise ValueError("mqtt_port")
+        return p
+
+    def _clean_net(self, entry, strict_port=False):
+        if not isinstance(entry, dict) or not entry.get("ssid"):
+            return None
+        ssid = str(entry["ssid"]).strip()
+        if not ssid:
+            return None
+        out = {"ssid": ssid, "password": str(entry.get("password", ""))}
+        b = entry.get("mqtt_broker")
+        if b is not None:
+            bs = str(b).strip()
+            if bs:
+                out["mqtt_broker"] = bs
+        if "mqtt_port" in entry:
+            try:
+                p = self._parse_port(entry.get("mqtt_port"))
+                if p is not None:
+                    out["mqtt_port"] = p
+            except (ValueError, TypeError):
+                if strict_port:
+                    raise ValueError("mqtt_port")
+        return out
+
     def load_all(self):
         raw = self._load(self._cfg_p, self.DEFAULT_CONFIG)
         self._cfg = self._copy(self.DEFAULT_CONFIG)
@@ -166,16 +200,18 @@ class ConfigManager:
         rw = self._load(self._wifi_p, self.DEFAULT_WIFI)
         self._wifi = self._copy(self.DEFAULT_WIFI)
         if isinstance(rw.get("networks"), list):
-            self._wifi["networks"] = [
-                {"ssid": str(e["ssid"]), "password": str(e.get("password", ""))}
-                for e in rw["networks"] if isinstance(e, dict) and e.get("ssid")
-            ]
+            nets = []
+            for e in rw["networks"]:
+                cn = self._clean_net(e, strict_port=False)
+                if cn is not None:
+                    nets.append(cn)
+            self._wifi["networks"] = nets
         for f in ("mqtt_broker", "mqtt_user", "mqtt_pass", "client_id"):
             if rw.get(f) is not None:
                 self._wifi[f] = str(rw[f])
         try:
-            p = int(rw.get("mqtt_port", 1883))
-            if 1 <= p <= 65535:
+            p = self._parse_port(rw.get("mqtt_port", 1883))
+            if p is not None:
                 self._wifi["mqtt_port"] = p
         except (ValueError, TypeError):
             pass
@@ -233,22 +269,52 @@ class ConfigManager:
     def get_wifi_config(self):
         return self._copy(self._wifi)
 
+    def get_mqtt_target(self, ssid=None):
+        broker = self._wifi["mqtt_broker"]
+        port = self._wifi["mqtt_port"]
+        if ssid:
+            for n in self._wifi["networks"]:
+                if n.get("ssid") == ssid:
+                    if n.get("mqtt_broker"):
+                        broker = n["mqtt_broker"]
+                    if n.get("mqtt_port") is not None:
+                        port = n["mqtt_port"]
+                    break
+        return broker, int(port)
+
     def update_wifi_config(self, wifi_patch):
         if not isinstance(wifi_patch, dict):
             raise ValueError("wifi_patch")
         ch = False
         act = wifi_patch.get("action")
+        per_net_act = False
         if act is not None:
             act = str(act).strip().lower()
             ssid = str(wifi_patch.get("ssid", "")).strip()
             if act in ("add", "upsert", "set") and ssid:
-                pw = str(wifi_patch.get("password", ""))
+                per_net_act = True
+                target = None
                 for n in self._wifi["networks"]:
                     if n["ssid"] == ssid:
-                        n["password"] = pw
+                        target = n
                         break
-                else:
-                    self._wifi["networks"].append({"ssid": ssid, "password": pw})
+                if target is None:
+                    target = {"ssid": ssid, "password": str(wifi_patch.get("password", ""))}
+                    self._wifi["networks"].append(target)
+                elif "password" in wifi_patch and wifi_patch["password"] is not None:
+                    target["password"] = str(wifi_patch["password"])
+                if "mqtt_broker" in wifi_patch:
+                    bs = str(wifi_patch["mqtt_broker"]).strip() if wifi_patch["mqtt_broker"] is not None else ""
+                    if bs:
+                        target["mqtt_broker"] = bs
+                    else:
+                        target.pop("mqtt_broker", None)
+                if "mqtt_port" in wifi_patch:
+                    p = self._parse_port(wifi_patch["mqtt_port"])
+                    if p is not None:
+                        target["mqtt_port"] = p
+                    else:
+                        target.pop("mqtt_port", None)
                 ch = True
             elif act in ("remove", "delete") and ssid:
                 nets = [n for n in self._wifi["networks"] if n["ssid"] != ssid]
@@ -259,22 +325,22 @@ class ConfigManager:
         if isinstance(wifi_patch.get("networks"), list):
             cleaned, seen = [], set()
             for e in wifi_patch["networks"]:
-                if isinstance(e, dict) and e.get("ssid"):
-                    s = str(e["ssid"]).strip()
-                    if s and s not in seen:
-                        seen.add(s)
-                        cleaned.append({"ssid": s, "password": str(e.get("password", ""))})
+                cn = self._clean_net(e, strict_port=True)
+                if cn is not None and cn["ssid"] not in seen:
+                    seen.add(cn["ssid"])
+                    cleaned.append(cn)
             self._wifi["networks"] = cleaned
             ch = True
 
-        for f in ("mqtt_broker", "mqtt_user", "mqtt_pass", "client_id"):
+        global_fields = ("mqtt_user", "mqtt_pass", "client_id") if per_net_act else ("mqtt_broker", "mqtt_user", "mqtt_pass", "client_id")
+        for f in global_fields:
             if f in wifi_patch and wifi_patch[f] is not None:
                 self._wifi[f] = str(wifi_patch[f]) if f == "mqtt_pass" else str(wifi_patch[f]).strip()
                 ch = True
 
-        if wifi_patch.get("mqtt_port") is not None:
-            p = int(wifi_patch["mqtt_port"])
-            if not (1 <= p <= 65535):
+        if not per_net_act and wifi_patch.get("mqtt_port") is not None:
+            p = self._parse_port(wifi_patch["mqtt_port"])
+            if p is None:
                 raise ValueError("mqtt_port")
             self._wifi["mqtt_port"] = p
             ch = True
@@ -284,8 +350,17 @@ class ConfigManager:
         return self.get_public_wifi_info()
 
     def get_public_wifi_info(self):
+        nets = []
+        for n in self._wifi["networks"]:
+            item = {"ssid": n["ssid"]}
+            if n.get("mqtt_broker"):
+                item["mqtt_broker"] = n["mqtt_broker"]
+            if n.get("mqtt_port") is not None:
+                item["mqtt_port"] = n["mqtt_port"]
+            nets.append(item)
         return {
             "ssids": [n["ssid"] for n in self._wifi["networks"]],
+            "networks": nets,
             "mqtt_broker": self._wifi["mqtt_broker"],
             "mqtt_port": self._wifi["mqtt_port"],
             "client_id": self._wifi["client_id"],
