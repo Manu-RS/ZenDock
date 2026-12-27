@@ -7,6 +7,7 @@ import time
 from tools.non_blocking_timer import NonBlockingTimer
 
 
+# Client MQTT 3.1.1 minimale non bloccante
 class _MiniMQTT:
 
     def __init__(self, client_id, server, port=1883, user=None, password=None, keepalive=60):
@@ -190,6 +191,7 @@ class _MiniMQTT:
             self.sock = None
 
 
+# Gestore connettivita Wi-Fi + MQTT con macchina a stati non bloccante e backoff esponenziale
 class NetManager:
 
     STATE_WIFI_DISCONNECTED = "WIFI_DISCONNECTED"
@@ -390,6 +392,7 @@ class NetManager:
         w = self._cfg.get_wifi_config()
         return w.get("mqtt_broker", ""), int(w.get("mqtt_port", 1883))
 
+    # Probe TCP non bloccante prima del handshake MQTT per evitare blocchi del loop su broker offline
     def _start_mqtt_probe(self):
         if not self.is_wifi_connected():
             self._ssid = None
@@ -465,6 +468,7 @@ class NetManager:
             self._backoff_enter()
         return False
 
+    # Istanzia il client MQTT, sottoscrive i topic e pubblica stato iniziale (LWT, config, wifi)
     def _connect_mqtt(self, sock=None):
         if not self.is_wifi_connected():
             if sock is not None:
@@ -575,6 +579,7 @@ class NetManager:
         if callable(cb):
             cb(arg)
 
+    # Smista i messaggi MQTT in ingresso verso buffer statistiche, configurazione e callback app
     def _on_msg(self, topic, msg):
         ts = topic.decode("utf-8") if isinstance(topic, bytes) else str(topic)
         ms = msg.decode("utf-8") if isinstance(msg, bytes) else str(msg)
@@ -616,6 +621,7 @@ class NetManager:
         elif ts == self.TOPIC_CMD:
             self._call("on_cmd", p)
 
+    # Macchina a stati principale: Wi-Fi -> Probe TCP -> Connessione MQTT -> Polling/Telemetria/Sync
     def update(self, telemetry_data=None):
         if self._init_t.is_running() and not self._init_t.is_expired():
             return self._state
@@ -699,6 +705,7 @@ class NetManager:
                 self._state = self.STATE_MQTT_CONNECTING if self.is_wifi_connected() else self.STATE_WIFI_DISCONNECTED
         return self._state
 
+    # Scansiona le reti Wi-Fi vicine filtrando solo quelle salvate in wifi.json, ordinate per RSSI
     def scan_known_networks(self):
         wlan = self._ensure_wlan()
         if wlan is None:
