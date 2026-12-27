@@ -6,7 +6,7 @@ from tools.non_blocking_timer import NonBlockingTimer
 class Dht22Sensor:
 
     MIN_READ_INTERVAL_MS = 2500
-    DEFAULT_READ_INTERVAL_MS = 30000
+    DEFAULT_READ_INTERVAL_MS = 10000
 
     # Inizializza il sensore temperatura/umidita DHT22 sul pin specificato
     def __init__(self, pin, read_interval_ms=DEFAULT_READ_INTERVAL_MS):
