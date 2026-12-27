@@ -12,6 +12,7 @@ class OledMenu:
 
     DEFAULT_SLEEP_MS = 60000
     DEFAULT_REFRESH_MS = 500
+    SLEEP_EXIT_FEEDBACK_MS = 2500
     RESET_OVERLAY_START_MS = 1500
     SOFT_RESET_MS = 7000
 
@@ -22,100 +23,106 @@ class OledMenu:
         clock_sync, net_manager, config_manager,
     ):
         self._oled = oled
-        self._enc = encoder
+        self._encoder = encoder
         self._pir = pir_sensor
-        self._gy = gy2561
-        self._dht = dht22
+        self._gy2561 = gy2561
+        self._dht22 = dht22
         self._zen = zen_controller
-        self._alm = alarm_controller
-        self._slp = sleep_controller
-        self._clk = clock_sync
+        self._alarm = alarm_controller
+        self._sleep = sleep_controller
+        self._clock_sync = clock_sync
         self._net = net_manager
-        self._cfg = config_manager
+        self._config = config_manager
 
-        self._scr = 0
-        self._sub = None
-        self._cur = 0
-        self._eh = 7
-        self._em = 30
-        self._ef = 0
-        self._on = True
-        self._night = False
+        self._screen = 0
+        self._sub_state = None
+        self._cursor = 0
+        self._edit_hour = 7
+        self._edit_min = 30
+        self._edit_field = 0
+        self._display_on = True
+        self._night_mode = False
         self._dirty = True
-        self._last_zen = None
-        self._last_blk = False
+        self._last_zen_state = None
+        self._last_blink = False
+        self._sleep_exit_min = 0
 
-        ms = int(self._cfg.get("oled_sleep_sec", 60)) * 1000
-        self._slp_t = NonBlockingTimer(ms, periodic=False, auto_start=True)
-        self._ref_t = NonBlockingTimer(self.DEFAULT_REFRESH_MS, periodic=True, auto_start=True)
-        self.set_night_mode(self._gy.is_night_mode() if self._gy else False)
+        sleep_ms = int(self._config.get("oled_sleep_sec", 60)) * 1000
+        self._sleep_timer = NonBlockingTimer(sleep_ms, periodic=False, auto_start=True)
+        self._refresh_timer = NonBlockingTimer(self.DEFAULT_REFRESH_MS, periodic=True, auto_start=True)
+        self._feedback_timer = NonBlockingTimer(self.SLEEP_EXIT_FEEDBACK_MS, periodic=False)
+        self.set_night_mode(self._gy2561.is_night_mode() if self._gy2561 else False)
 
+    # Aggiorna il timeout di spegnimento automatico OLED (60-300 s)
     def set_sleep_timeout_sec(self, seconds):
-        self._slp_t.set_interval(max(60, min(300, int(seconds))) * 1000)
-        if self._on:
-            self._slp_t.start()
+        self._sleep_timer.set_interval(max(60, min(300, int(seconds))) * 1000)
+        if self._display_on:
+            self._sleep_timer.start()
 
+    # Attiva/disattiva la modalita notte invertendo i colori del display
     def set_night_mode(self, enabled):
-        self._night = bool(enabled)
+        self._night_mode = bool(enabled)
         if self._oled:
             try:
-                self._oled.invert(not self._night)
+                self._oled.invert(not self._night_mode)
             except Exception:
                 pass
         self._dirty = True
 
     def is_display_on(self):
-        return self._on
+        return self._display_on
 
     def get_current_screen(self):
-        return self._scr
+        return self._screen
 
     def get_sub_state(self):
-        return self._sub
+        return self._sub_state
 
     def get_edit_field(self):
-        return self._ef
+        return self._edit_field
 
-    def _start_time_edit(self, sub, h, m, h_mod=24):
-        self._eh = int(h) % h_mod
-        self._em = int(m) % 60
-        self._ef = 0
-        self._sub = sub
+    # Helper per la modifica a due passi (prima ore, poi minuti) con ritorno al chiamante
+    def _start_time_edit(self, sub_state, hour, minute, hour_mod=24):
+        self._edit_hour = int(hour) % hour_mod
+        self._edit_min = int(minute) % 60
+        self._edit_field = 0
+        self._sub_state = sub_state
 
-    def _step_time_edit(self, d, c, h_mod=24):
-        if d:
-            if self._ef == 0:
-                self._eh = (self._eh + d) % h_mod
+    def _step_time_edit(self, delta, clicks, hour_mod=24):
+        if delta:
+            if self._edit_field == 0:
+                self._edit_hour = (self._edit_hour + delta) % hour_mod
             else:
-                self._em = (self._em + d) % 60
-        if c == 1:
-            if self._ef == 0:
-                self._ef = 1
+                self._edit_min = (self._edit_min + delta) % 60
+        if clicks == 1:
+            if self._edit_field == 0:
+                self._edit_field = 1
                 return 0
             return 1
-        if c >= 2:
-            if self._ef == 1:
-                self._ef = 0
+        if clicks >= 2:
+            if self._edit_field == 1:
+                self._edit_field = 0
                 return 0
             return -1
         return 0
 
+    # Riaccende il display da standby hardware e riavvia il timer di sleep
     def wake_display(self):
-        if not self._on:
-            self._on = True
+        if not self._display_on:
+            self._display_on = True
             if self._oled:
                 try:
                     self._oled.poweron()
-                    self._oled.invert(not self._night)
+                    self._oled.invert(not self._night_mode)
                 except Exception:
                     pass
             self._dirty = True
-        self._slp_t.start()
+        self._sleep_timer.start()
 
     def sleep_display(self):
-        if self._on:
-            self._on = False
-            self._slp_t.stop()
+        if self._display_on:
+            self._display_on = False
+            self._sleep_timer.stop()
             if self._oled:
                 try:
                     self._oled.poweroff()
@@ -124,245 +131,261 @@ class OledMenu:
 
     def _alarm_items(self):
         items = [
-            ("g", "Globale:" + ("ON" if self._alm.is_global_enabled() else "OFF")),
+            ("g", "Globale:" + ("ON" if self._alarm.is_global_enabled() else "OFF")),
             ("s", "Modalita Sonno"),
             ("a", "+ Nuova Sveglia"),
         ]
-        for a in self._alm.get_alarms():
-            items.append(("i", "%02d:%02d [%s]" % (a["hour"], a["minute"], "ON" if a["enabled"] else "OFF"), a["id"]))
+        for alarm in self._alarm.get_alarms():
+            items.append(("i", "%02d:%02d [%s]" % (alarm["hour"], alarm["minute"], "ON" if alarm["enabled"] else "OFF"), alarm["id"]))
         items.append(("b", "< Indietro"))
         return items
 
-    def _in_zen(self, d, c):
-        z = self._zen
-        if not z:
+    # Gestisce l'input encoder quando la Modalita Zen richiede interazione utente
+    def _in_zen(self, delta, clicks):
+        zen = self._zen
+        if not zen:
             return False
-        st = z.get_state()
-        if st == z.STATE_CONFIRM_EARLY_OPEN:
-            self._scr = 1
-            if d:
-                z.toggle_early_open_selection(d)
-            if c:
-                z.handle_early_open_decision(z.get_early_open_selection())
+        state = zen.get_state()
+        if state == zen.STATE_CONFIRM_EARLY_OPEN:
+            self._screen = 1
+            if delta:
+                zen.toggle_early_open_selection(delta)
+            if clicks:
+                zen.handle_early_open_decision(zen.get_early_open_selection())
             self._dirty = True
             return True
-        if st == z.STATE_ALERT:
-            self._scr = 1
-            if c:
-                z.dismiss_alert()
+        if state == zen.STATE_ALERT:
+            self._screen = 1
+            if clicks:
+                zen.dismiss_alert()
                 self._dirty = True
             return True
-        if self._scr != 1:
+        if self._screen != 1:
             return False
-        if st == z.STATE_SET_TIMER:
-            if d:
-                z.adjust_timer(d)
-            if c == 1:
-                z.confirm_timer_and_open()
-            elif c >= 2:
-                z.cancel_setup()
+        if state == zen.STATE_SET_TIMER:
+            if delta:
+                zen.adjust_timer(delta)
+            if clicks == 1:
+                zen.confirm_timer_and_open()
+            elif clicks >= 2:
+                zen.cancel_setup()
             self._dirty = True
             return True
-        if st == z.STATE_WAIT_INSERT:
-            if c:
-                z.handle_insert_clicks(c)
+        if state == zen.STATE_WAIT_INSERT:
+            if clicks:
+                zen.handle_insert_clicks(clicks)
                 self._dirty = True
             return True
         return False
 
-    def _in_sub(self, d, c):
-        s = self._sub
-        if s == "alarm_menu":
+    # Gestisce navigazione e conferma nei sottomenu (sveglie, sonno, Wi-Fi, orologio)
+    def _in_sub(self, delta, clicks):
+        sub = self._sub_state
+        if sub == "alarm_menu":
             items = self._alarm_items()
-            if d:
-                self._cur = (self._cur + d) % len(items)
-            if c:
-                sel = items[self._cur % len(items)]
-                k = sel[0]
-                if k == "g":
-                    self._alm.set_global_enabled(not self._alm.is_global_enabled())
-                elif k == "s":
-                    self._slp.start_setup()
-                    wh, wm = self._slp.get_wake_time()
-                    self._start_time_edit("sleep_setup", wh, wm, 24)
-                elif k == "a":
-                    h, m = self._clk.get_logical_time() if self._clk else (7, 0)
-                    tot = ((h * 60 + m + 5) // 5 * 5) % 1440
-                    self._start_time_edit("alarm_add", tot // 60, tot % 60, 24)
-                elif k == "i":
-                    if c >= 2:
-                        self._alm.remove_alarm(sel[2])
-                        self._cur = min(self._cur, max(0, len(self._alarm_items()) - 1))
+            if delta:
+                self._cursor = (self._cursor + delta) % len(items)
+            if clicks:
+                selected = items[self._cursor % len(items)]
+                kind = selected[0]
+                if kind == "g":
+                    self._alarm.set_global_enabled(not self._alarm.is_global_enabled())
+                elif kind == "s":
+                    self._sleep.start_setup()
+                    wake_h, wake_m = self._sleep.get_wake_time()
+                    self._start_time_edit("sleep_setup", wake_h, wake_m, 24)
+                elif kind == "a":
+                    hour, minute = self._clock_sync.get_logical_time() if self._clock_sync else (7, 0)
+                    total_min = ((hour * 60 + minute + 5) // 5 * 5) % 1440
+                    self._start_time_edit("alarm_add", total_min // 60, total_min % 60, 24)
+                elif kind == "i":
+                    if clicks >= 2:
+                        self._alarm.remove_alarm(selected[2])
+                        self._cursor = min(self._cursor, max(0, len(self._alarm_items()) - 1))
                     else:
-                        self._alm.toggle_alarm(sel[2])
+                        self._alarm.toggle_alarm(selected[2])
                 else:
-                    self._sub = None
-                    self._cur = 0
+                    self._sub_state = None
+                    self._cursor = 0
             self._dirty = True
             return
 
-        if s == "alarm_add":
-            res = self._step_time_edit(d, c, 24)
+        if sub == "alarm_add":
+            res = self._step_time_edit(delta, clicks, 24)
             if res == 1:
-                self._alm.upsert_alarm(self._eh, self._em, enabled=True)
-                self._sub = "alarm_menu"
+                self._alarm.upsert_alarm(self._edit_hour, self._edit_min, enabled=True)
+                self._sub_state = "alarm_menu"
             elif res == -1:
-                self._sub = "alarm_menu"
+                self._sub_state = "alarm_menu"
             self._dirty = True
             return
 
-        if s == "sleep_setup":
-            res = self._step_time_edit(d, c, 24)
-            self._slp.set_wake_time(self._eh, self._em)
+        if sub == "sleep_setup":
+            res = self._step_time_edit(delta, clicks, 24)
+            self._sleep.set_wake_time(self._edit_hour, self._edit_min)
             if res == 1:
-                self._slp.confirm_and_lock()
-                self._sub = None
+                self._sleep.confirm_and_lock()
+                self._sub_state = None
             elif res == -1:
-                self._slp.cancel_setup()
-                self._sub = "alarm_menu"
+                self._sleep.cancel_setup()
+                self._sub_state = "alarm_menu"
             self._dirty = True
             return
 
-        if s == "wifi_select":
+        if sub == "wifi_select":
             nets = self._net.get_available_known_networks() if self._net else []
-            if d:
-                self._cur = (self._cur + d) % (len(nets) + 1)
-            if c == 1 and self._cur < len(nets):
-                self._net.connect_to_ssid(nets[self._cur]["ssid"])
-            if c:
-                self._sub = None
-                self._cur = 0
+            if delta:
+                self._cursor = (self._cursor + delta) % (len(nets) + 1)
+            if clicks == 1 and self._cursor < len(nets):
+                self._net.connect_to_ssid(nets[self._cursor]["ssid"])
+            if clicks:
+                self._sub_state = None
+                self._cursor = 0
             self._dirty = True
             return
 
-        if s == "clock_menu":
-            if d:
-                self._cur = (self._cur + d) % 3
-            if c == 1:
-                if self._cur == 0:
-                    h, m = self._clk.get_logical_time()
-                    self._start_time_edit("clock_set_logical", h, m, 24)
-                elif self._cur == 1:
-                    h, m = self._clk.get_mechanical_time()
-                    self._start_time_edit("clock_set_mechanical", h % 12, m, 12)
+        if sub == "clock_menu":
+            if delta:
+                self._cursor = (self._cursor + delta) % 3
+            if clicks == 1:
+                if self._cursor == 0:
+                    hour, minute = self._clock_sync.get_logical_time()
+                    self._start_time_edit("clock_set_logical", hour, minute, 24)
+                elif self._cursor == 1:
+                    hour, minute = self._clock_sync.get_mechanical_time()
+                    self._start_time_edit("clock_set_mechanical", hour % 12, minute, 12)
                 else:
-                    self._sub = None
-                    self._cur = 0
-            elif c >= 2:
-                self._sub = None
-                self._cur = 0
+                    self._sub_state = None
+                    self._cursor = 0
+            elif clicks >= 2:
+                self._sub_state = None
+                self._cursor = 0
             self._dirty = True
             return
 
-        if s in ("clock_set_logical", "clock_set_mechanical"):
-            is_log = s == "clock_set_logical"
-            res = self._step_time_edit(d, c, 24 if is_log else 12)
+        if sub in ("clock_set_logical", "clock_set_mechanical"):
+            is_logical = sub == "clock_set_logical"
+            res = self._step_time_edit(delta, clicks, 24 if is_logical else 12)
             if res == 1:
-                if is_log:
-                    self._clk.set_logical_time(self._eh, self._em, 0)
+                if is_logical:
+                    self._clock_sync.set_logical_time(self._edit_hour, self._edit_min, 0)
                 else:
-                    self._clk.set_mechanical_time(self._eh, self._em)
-                self._sub = None
+                    self._clock_sync.set_mechanical_time(self._edit_hour, self._edit_min)
+                self._sub_state = None
             elif res == -1:
-                self._sub = "clock_menu"
+                self._sub_state = "clock_menu"
             self._dirty = True
 
-    def _handle_input(self, d, c):
-        if not d and not c:
+    # Smista rotazione e click dell'encoder tra sblocco sonno, Zen, sottomenu e 5 schermate principali
+    def _handle_input(self, delta, clicks):
+        if not delta and not clicks:
             return
-        if self._slp and self._slp.is_locked():
-            if c and self._slp.handle_locked_clicks(c):
-                self._sub = None
-                self._dirty = True
+        if self._feedback_timer.is_running():
+            self._feedback_timer.stop()
+            self._dirty = True
+        if self._sleep and self._sleep.is_locked():
+            if clicks:
+                elapsed_min = self._sleep.get_elapsed_minutes()
+                if self._sleep.handle_locked_clicks(clicks):
+                    self._sub_state = None
+                    self._sleep_exit_min = elapsed_min
+                    self._feedback_timer.start()
+                    self._dirty = True
             return
-        if self._alm and self._alm.is_ringing():
+        if self._alarm and self._alarm.is_ringing():
             return
-        if self._in_zen(d, c):
+        if self._in_zen(delta, clicks):
             return
-        if self._sub is not None:
-            self._in_sub(d, c)
+        if self._sub_state is not None:
+            self._in_sub(delta, clicks)
             return
 
-        if d:
-            self._scr = (self._scr + d) % 5
+        if delta:
+            self._screen = (self._screen + delta) % self.SCREEN_COUNT
             self._dirty = True
-        if c == 1:
-            if self._scr == 1 and self._zen and self._zen.get_state() == self._zen.STATE_IDLE:
+        if clicks == 1:
+            if self._screen == 1 and self._zen and self._zen.get_state() == self._zen.STATE_IDLE:
                 self._zen.start_setup()
-            elif self._scr == 2 and self._alm:
-                self._sub = "alarm_menu"
-                self._cur = 0
-            elif self._scr == 3 and self._net and not self._net.is_wifi_connected():
+            elif self._screen == 2 and self._alarm:
+                self._sub_state = "alarm_menu"
+                self._cursor = 0
+            elif self._screen == 3 and self._net and not self._net.is_wifi_connected():
                 self._net.scan_known_networks()
-                self._sub = "wifi_select"
-                self._cur = 0
-            elif self._scr == 4 and self._clk:
-                self._sub = "clock_menu"
-                self._cur = 0
+                self._sub_state = "wifi_select"
+                self._cursor = 0
+            elif self._screen == 4 and self._clock_sync:
+                self._sub_state = "clock_menu"
+                self._cursor = 0
             self._dirty = True
 
+    # Ciclo principale UI: tema notte, sveglia/PIR wake, input encoder, timeout sleep e rendering OLED
     def update(self):
-        if self._gy:
-            n = self._gy.is_night_mode()
-            if n != self._night:
-                self.set_night_mode(n)
+        if self._gy2561:
+            night = self._gy2561.is_night_mode()
+            if night != self._night_mode:
+                self.set_night_mode(night)
 
-        ring = bool(self._alm and self._alm.is_ringing())
-        z = self._zen
-        zst = z.get_state() if z else None
-        if zst != self._last_zen:
-            self._last_zen = zst
+        ringing = bool(self._alarm and self._alarm.is_ringing())
+        zen = self._zen
+        zen_state = zen.get_state() if zen else None
+        if zen_state != self._last_zen_state:
+            self._last_zen_state = zen_state
             self._dirty = True
-            if z and zst in (z.STATE_CONFIRM_EARLY_OPEN, z.STATE_ALERT, z.STATE_OVERTIME_WAIT):
-                self._scr = 1
+            if zen and zen_state in (zen.STATE_CONFIRM_EARLY_OPEN, zen.STATE_ALERT, zen.STATE_OVERTIME_WAIT):
+                self._screen = 1
                 self.wake_display()
 
-        if ring:
+        if ringing:
             self.wake_display()
-            ph = self._alm.get_oled_blink_phase()
-            if ph != self._last_blk:
-                self._last_blk = ph
+            phase = self._alarm.get_oled_blink_phase()
+            if phase != self._last_blink:
+                self._last_blink = phase
                 self._dirty = True
 
         if self._pir and self._pir.motion_triggered():
             self.wake_display()
 
-        d = self._enc.consume_delta() if self._enc else 0
-        c = self._enc.consume_clicks() if self._enc else 0
-        hold = self._enc.get_hold_ms() if self._enc else 0
-        rst = hold >= self.RESET_OVERLAY_START_MS
+        if self._feedback_timer.is_running() and self._feedback_timer.is_expired():
+            self._dirty = True
 
-        if d or c or rst:
-            was_off = not self._on
+        delta = self._encoder.consume_delta() if self._encoder else 0
+        clicks = self._encoder.consume_clicks() if self._encoder else 0
+        hold_ms = self._encoder.get_hold_ms() if self._encoder else 0
+        reset_overlay = hold_ms >= self.RESET_OVERLAY_START_MS
+
+        if delta or clicks or reset_overlay:
+            was_off = not self._display_on
             self.wake_display()
-            if not was_off or rst:
-                self._handle_input(d, c)
-            elif self._slp and self._slp.is_locked() and c >= 3:
-                self._handle_input(0, c)
+            if not was_off or reset_overlay:
+                self._handle_input(delta, clicks)
+            elif self._sleep and self._sleep.is_locked() and clicks >= 3:
+                self._handle_input(0, clicks)
 
-        if self._on and not ring and not rst and self._slp_t.is_expired():
+        if self._display_on and not ringing and not reset_overlay and self._sleep_timer.is_expired():
             self.sleep_display()
             return False
 
-        if not self._on or not self._oled:
+        if not self._display_on or not self._oled:
             return False
 
-        if self._dirty or rst or self._ref_t.is_expired():
+        if self._dirty or reset_overlay or self._refresh_timer.is_expired():
             self._dirty = False
             self._oled.fill(0)
-            if rst:
-                self._render_soft_reset_overlay(hold)
-            elif ring:
+            if reset_overlay:
+                self._render_soft_reset_overlay(hold_ms)
+            elif ringing:
                 self._render_alarm_ringing()
-            elif self._slp and self._slp.is_locked():
+            elif self._feedback_timer.is_running():
+                self._render_sleep_exited()
+            elif self._sleep and self._sleep.is_locked():
                 self._render_sleep_locked()
-            elif self._scr == 0:
+            elif self._screen == 0:
                 self._render_home()
-            elif self._scr == 1:
+            elif self._screen == 1:
                 self._render_zen()
-            elif self._scr == 2:
+            elif self._screen == 2:
                 self._render_alarm()
-            elif self._scr == 3:
+            elif self._screen == 3:
                 self._render_wifi()
             else:
                 self._render_clock_recovery()
@@ -370,99 +393,106 @@ class OledMenu:
             return True
         return False
 
+    # Helper grafici comuni (intestazione, pagina a 3 righe, selettore HH:MM, menu scorrevole)
     def _hdr(self, title, right=""):
-        o = self._oled
-        o.text(title[:16], 0, 0, 1)
+        oled = self._oled
+        oled.text(title[:16], 0, 0, 1)
         if right:
-            o.text(right, max(0, 128 - len(right) * 8), 0, 1)
-        o.hline(0, 10, 128, 1)
+            oled.text(right, max(0, 128 - len(right) * 8), 0, 1)
+        oled.hline(0, 10, 128, 1)
 
-    def _page(self, title, l1="", l2="", l3="", right=""):
+    def _page(self, title, line1="", line2="", line3="", right=""):
         self._hdr(title, right)
-        o = self._oled
-        if l1:
-            o.text(l1[:16], 0, 16, 1)
-        if l2:
-            o.text(l2[:16], 0, 32, 1)
-        if l3:
-            o.text(l3[:16], 0, 50, 1)
+        oled = self._oled
+        if line1:
+            oled.text(line1[:16], 0, 16, 1)
+        if line2:
+            oled.text(line2[:16], 0, 32, 1)
+        if line3:
+            oled.text(line3[:16], 0, 50, 1)
 
-    def _time_page(self, title, l1_h, l1_m, h, m, ok_lbl):
-        if self._ef == 0:
-            self._page(title, l1_h, "   [%02d]: %02d" % (h, m), "1x:Min  2x:Esci")
+    def _time_page(self, title, label_h, label_m, hour, minute, ok_label):
+        if self._edit_field == 0:
+            self._page(title, label_h, "   [%02d]: %02d" % (hour, minute), "1x:Min  2x:Esci")
         else:
-            self._page(title, l1_m, "    %02d :[%02d]" % (h, m), "1x:%s 2x:Ore" % ok_lbl)
+            self._page(title, label_m, "    %02d :[%02d]" % (hour, minute), "1x:%s 2x:Ore" % ok_label)
 
     def _menu(self, title, labels):
         self._hdr(title)
-        start = max(0, self._cur - 3)
-        for row, lbl in enumerate(labels[start:start + 4]):
-            p = ">" if (start + row) == self._cur else " "
-            self._oled.text((p + lbl)[:16], 0, 14 + row * 12, 1)
+        start = max(0, self._cursor - 3)
+        for row, label in enumerate(labels[start:start + 4]):
+            prefix = ">" if (start + row) == self._cursor else " "
+            self._oled.text((prefix + label)[:16], 0, 14 + row * 12, 1)
 
     def _render_home(self):
-        t_str = self._clk.get_formatted_logical_time() if self._clk else "--:--"
-        self._hdr("ZENDOCK", t_str)
-        o = self._oled
-        w = self._net and self._net.is_wifi_connected()
-        o.text(("WiFi:" + ((self._net.get_active_ssid() or "OK") if w else "OFF"))[:16], 0, 14, 1)
-        cnt = self._alm.get_active_alarm_count() if self._alm else 0
-        o.text(("Svgl:ON (%d)" % cnt) if cnt else "Svgl:OFF", 0, 26, 1)
-        t = self._dht.get_temperature() if self._dht else None
-        h = self._dht.get_humidity() if self._dht else None
-        ts = ("%.1fC" % t) if t is not None else "--.-C"
-        hs = ("%d%%" % int(round(h))) if h is not None else "--%"
-        o.text(("T:%s H:%s" % (ts, hs))[:16], 0, 38, 1)
+        time_str = self._clock_sync.get_formatted_logical_time() if self._clock_sync else "--:--"
+        self._hdr("ZENDOCK", time_str)
+        oled = self._oled
+        wifi_ok = self._net and self._net.is_wifi_connected()
+        wifi_str = ("WiFi:" + (self._net.get_active_ssid() or "OK")) if wifi_ok else "WiFi:OFF"
+        alarm_cnt = self._alarm.get_active_alarm_count() if self._alarm else 0
+        alarm_str = ("Sveglia: ON (%d)" % alarm_cnt) if alarm_cnt else "Sveglia: OFF"
+        temp = self._dht22.get_temperature() if self._dht22 else None
+        hum = self._dht22.get_humidity() if self._dht22 else None
+        temp_str = ("%.1fC" % temp) if temp is not None else "--.-C"
+        hum_str = ("%d%%" % int(round(hum))) if hum is not None else "--%"
+        env_str = "T:%s H:%s" % (temp_str, hum_str)
+
         if self._zen and self._zen.is_active():
+            oled.text(wifi_str[:16], 0, 14, 1)
+            oled.text(alarm_str[:16], 0, 26, 1)
+            oled.text(env_str[:16], 0, 38, 1)
             if self._zen.get_state() == self._zen.STATE_OVERTIME_WAIT:
-                s = self._zen.get_extra_closed_seconds()
-                o.text("ZEN +%02d:%02d" % (s // 60, s % 60), 0, 52, 1)
+                secs = self._zen.get_extra_closed_seconds()
+                oled.text("ZEN +%02d:%02d" % (secs // 60, secs % 60), 0, 52, 1)
             else:
-                s = self._zen.get_remaining_seconds()
-                o.text("ZEN %02d:%02d" % (s // 60, s % 60), 0, 52, 1)
+                secs = self._zen.get_remaining_seconds()
+                oled.text("ZEN %02d:%02d" % (secs // 60, secs % 60), 0, 52, 1)
         else:
-            o.text("Ruota: schermate", 0, 52, 1)
+            oled.text(wifi_str[:16], 0, 16, 1)
+            oled.text(alarm_str[:16], 0, 31, 1)
+            oled.text(env_str[:16], 0, 46, 1)
 
     def _render_zen(self):
-        z = self._zen
-        st = z.get_state() if z else "IDLE"
-        if st == z.STATE_IDLE:
-            self._page("MODALITA ZEN", "Stato: Pronto", "Default: %dm" % z.get_target_minutes(), "1x: Imposta Zen")
-        elif st == z.STATE_SET_TIMER:
-            self._page("MODALITA ZEN", "Durata Timer:", "  > %3d min <" % z.get_target_minutes(), "1x:Apri  2x:Esci")
-        elif st == z.STATE_WAIT_INSERT:
+        zen = self._zen
+        state = zen.get_state() if zen else "IDLE"
+        if state == zen.STATE_IDLE:
+            self._page("MODALITA ZEN", "Stato: Pronto", "Default: %dm" % zen.get_target_minutes(), "1x: Imposta Zen")
+        elif state == zen.STATE_SET_TIMER:
+            self._page("MODALITA ZEN", "Durata Timer:", "  > %3d min <" % zen.get_target_minutes(), "1x:Apri  2x:Esci")
+        elif state == zen.STATE_WAIT_INSERT:
             self._page("MODALITA ZEN", "Inserisci tel.", "1x: Chiudi+Avvia", "2x: Chiudi+Esci")
-        elif st == z.STATE_CLOSING_CHECK:
+        elif state == zen.STATE_CLOSING_CHECK:
             self._page("MODALITA ZEN", "Chiusura vano...", "Check Hall + IR")
-        elif st == z.STATE_ACTIVE:
-            r = z.get_remaining_seconds()
-            self._page("MODALITA ZEN", "Sessione attiva", "Resta: %02d:%02d" % (r // 60, r % 60), "Mano: apri prima")
-        elif st == z.STATE_CONFIRM_EARLY_OPEN:
-            ch = "  NO   >[SI]" if z.get_early_open_selection() else ">[NO]    SI"
-            self._page("MODALITA ZEN", "Aprire prima?", ch, "1x: Conferma")
-        elif st == z.STATE_OVERTIME_WAIT:
-            e = z.get_extra_closed_seconds()
-            self._page("MODALITA ZEN", "TEMPO SCADUTO!", "Extra: +%02d:%02d" % (e // 60, e % 60), "Passa mano: apri")
+        elif state == zen.STATE_ACTIVE:
+            rem_s = zen.get_remaining_seconds()
+            self._page("MODALITA ZEN", "Sessione attiva", "Resta: %02d:%02d" % (rem_s // 60, rem_s % 60), "Mano: apri prima")
+        elif state == zen.STATE_CONFIRM_EARLY_OPEN:
+            choice = "  NO   >[SI]" if zen.get_early_open_selection() else ">[NO]    SI"
+            self._page("MODALITA ZEN", "Aprire prima?", choice, "1x: Conferma")
+        elif state == zen.STATE_OVERTIME_WAIT:
+            extra_s = zen.get_extra_closed_seconds()
+            self._page("MODALITA ZEN", "TEMPO SCADUTO!", "Extra: +%02d:%02d" % (extra_s // 60, extra_s % 60), "Passa mano: apri")
         else:
-            self._page("MODALITA ZEN", "! AVVISO ZEN !", z.get_alert_message(), "1x: Chiudi")
+            self._page("MODALITA ZEN", "! AVVISO ZEN !", zen.get_alert_message(), "1x: Chiudi")
 
     def _render_alarm(self):
-        if self._sub == "alarm_menu":
-            self._menu("MENU SVEGLIA", [x[1] for x in self._alarm_items()])
-        elif self._sub == "alarm_add":
-            self._time_page("NUOVA SVEGLIA", "Imposta ORE:", "Imposta MINUTI:", self._eh, self._em, "Salva")
-        elif self._sub == "sleep_setup":
-            wh, wm = self._slp.get_wake_time()
-            self._time_page("MODALITA SONNO", "Fine sonno ORE:", "Fine sonno MIN:", wh, wm, "Blocca")
+        if self._sub_state == "alarm_menu":
+            self._menu("MENU SVEGLIA", [item[1] for item in self._alarm_items()])
+        elif self._sub_state == "alarm_add":
+            self._time_page("NUOVA SVEGLIA", "Imposta ORE:", "Imposta MINUTI:", self._edit_hour, self._edit_min, "Salva")
+        elif self._sub_state == "sleep_setup":
+            wake_h, wake_m = self._sleep.get_wake_time()
+            self._time_page("MODALITA SONNO", "Fine sonno ORE:", "Fine sonno MIN:", wake_h, wake_m, "Blocca")
         else:
-            st = "ON" if (self._alm and self._alm.is_global_enabled()) else "OFF"
-            cnt = self._alm.get_active_alarm_count() if self._alm else 0
-            self._page("SVEGLIA & SONNO", "Stato: " + st, "Sveglie att: %d" % cnt, "1x: Gestisci")
+            status = "ON" if (self._alarm and self._alarm.is_global_enabled()) else "OFF"
+            cnt = self._alarm.get_active_alarm_count() if self._alarm else 0
+            self._page("SVEGLIA & SONNO", "Stato: " + status, "Attive: %d" % cnt, "1x: Gestisci")
 
     def _render_wifi(self):
-        if self._sub == "wifi_select":
+        if self._sub_state == "wifi_select":
             nets = self._net.get_available_known_networks() if self._net else []
-            self._menu("RETI CONOSCIUTE", ["%s %d" % (n["ssid"][:10], n["rssi"]) for n in nets] + ["< Indietro"])
+            self._menu("RETI CONOSCIUTE", ["%s %d" % (net["ssid"][:10], net["rssi"]) for net in nets] + ["< Indietro"])
         elif self._net and self._net.is_wifi_connected():
             self._page(
                 "WI-FI & EMQX",
@@ -472,49 +502,58 @@ class OledMenu:
             )
         else:
             known = self._net.get_available_known_networks() if self._net else []
-            saved = self._cfg.get_public_wifi_info().get("ssids", []) if self._cfg else []
+            saved = self._config.get_public_wifi_info().get("ssids", []) if self._config else []
             cnt = len(known) if known else len(saved)
             self._page("WI-FI & EMQX", "Non connesso", "Reti note: %d" % cnt, "1x: Scansiona")
 
     def _render_clock_recovery(self):
-        if self._sub == "clock_menu":
-            self._menu("IMPOSTA ORA", ["Orario Logico", "Recovery Mecc.", "< Indietro"])
-        elif self._sub == "clock_set_logical":
-            self._time_page("ORARIO LOGICO", "Imposta ORE:", "Imposta MINUTI:", self._eh, self._em, "Salva")
-        elif self._sub == "clock_set_mechanical":
-            self._time_page("RECOVERY LANC.", "Lancette ORE:", "Lancette MIN:", self._eh or 12, self._em, "Allin.")
+        if self._sub_state == "clock_menu":
+            self._menu("IMPOSTA ORA", ["Orario Digitale", "Regola Lancette", "< Indietro"])
+        elif self._sub_state == "clock_set_logical":
+            self._time_page("ORARIO DIGITALE", "Imposta ORE:", "Imposta MINUTI:", self._edit_hour, self._edit_min, "Salva")
+        elif self._sub_state == "clock_set_mechanical":
+            self._time_page("REGOLA LANCETTE", "Lancette ORE:", "Lancette MIN:", self._edit_hour or 12, self._edit_min, "Salva")
         else:
-            ls = self._clk.get_formatted_logical_time() if self._clk else "--:--"
-            ms = self._clk.get_formatted_mechanical_time() if self._clk else "--:--"
-            bot = "Allineamento..." if (self._clk and self._clk.is_aligning()) else "1x: Modifica"
-            self._page("OROLOGIO / REC.", "Logico: " + ls, "Mecc.:  " + ms, bot)
+            logical_str = self._clock_sync.get_formatted_logical_time() if self._clock_sync else "--:--"
+            mech_str = self._clock_sync.get_formatted_mechanical_time() if self._clock_sync else "--:--"
+            bottom = "Allineamento..." if (self._clock_sync and self._clock_sync.is_aligning()) else "1x: Modifica"
+            self._page("OROLOGIO", "Ora: " + logical_str, "Lancette: " + mech_str, bottom)
 
+    # Schermate dedicate a blocco sonno, feedback uscita anticipata, sveglia attiva e soft reset
     def _render_sleep_locked(self):
-        wh, wm = self._slp.get_wake_time()
+        wake_h, wake_m = self._sleep.get_wake_time()
         self._hdr("MODALITA SONNO")
-        o = self._oled
-        o.text("BLOCCO ATTIVO", 0, 16, 1)
-        o.text("Sveglia: %02d:%02d" % (wh, wm), 0, 28, 1)
-        o.text("Passati: %dm" % self._slp.get_elapsed_minutes(), 0, 40, 1)
-        o.text("3x CLICK: ESCI", 0, 54, 1)
+        oled = self._oled
+        oled.text("BLOCCO ATTIVO", 0, 16, 1)
+        oled.text("Sveglia: %02d:%02d" % (wake_h, wake_m), 0, 28, 1)
+        oled.text("Passati: %dm" % self._sleep.get_elapsed_minutes(), 0, 40, 1)
+        oled.text("3x CLICK: ESCI", 0, 54, 1)
+
+    def _render_sleep_exited(self):
+        self._page(
+            "MODALITA SONNO",
+            "Sonno interrotto",
+            "Durata: %d min" % self._sleep_exit_min,
+            "Sveglia rimossa",
+        )
 
     def _render_alarm_ringing(self):
-        t = self._clk.get_formatted_logical_time() if self._clk else "--:--"
-        o = self._oled
-        c = 0 if self._alm.get_oled_blink_phase() else 1
-        if c == 0:
-            o.fill_rect(0, 0, 128, 64, 1)
-        o.text("*** SVEGLIA ***", 4, 8, c)
-        o.text("     " + t, 4, 28, c)
-        o.text("SCUOTI PER STOP", 4, 48, c)
+        time_str = self._clock_sync.get_formatted_logical_time() if self._clock_sync else "--:--"
+        oled = self._oled
+        color = 0 if self._alarm.get_oled_blink_phase() else 1
+        if color == 0:
+            oled.fill_rect(0, 0, 128, 64, 1)
+        oled.text("*** SVEGLIA ***", 4, 8, color)
+        oled.text("     " + time_str, 4, 28, color)
+        oled.text("SCUOTI PER STOP", 4, 48, color)
 
     def _render_soft_reset_overlay(self, hold_ms):
         self._hdr("! SOFT RESET !")
-        o = self._oled
-        rem = (max(0, self.SOFT_RESET_MS - int(hold_ms)) + 999) // 1000
-        o.text("Riavvio tra %ds" % rem, 8, 18, 1)
-        o.rect(8, 34, 112, 12, 1)
-        w = int(108 * min(1.0, max(0.0, float(hold_ms) / self.SOFT_RESET_MS)))
-        if w > 0:
-            o.fill_rect(10, 36, w, 8, 1)
-        o.text("Rilascia:annulla", 0, 52, 1)
+        oled = self._oled
+        rem_sec = (max(0, self.SOFT_RESET_MS - int(hold_ms)) + 999) // 1000
+        oled.text("Riavvio tra %ds" % rem_sec, 8, 18, 1)
+        oled.rect(8, 34, 112, 12, 1)
+        bar_w = int(108 * min(1.0, max(0.0, float(hold_ms) / self.SOFT_RESET_MS)))
+        if bar_w > 0:
+            oled.fill_rect(10, 36, bar_w, 8, 1)
+        oled.text("Rilascia:annulla", 0, 52, 1)
