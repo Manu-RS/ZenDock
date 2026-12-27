@@ -6,7 +6,7 @@ from tools.non_blocking_timer import NonBlockingTimer
 class Mpu6050:
 
     DEFAULT_ADDR = 0x68
-    DEFAULT_SAMPLE_MS = 50
+    DEFAULT_SAMPLE_MS = 100
     DEFAULT_SHAKE_THRESHOLD_G = 0.8
     DEFAULT_TAMPER_THRESHOLD_G = 0.45
 
@@ -29,6 +29,8 @@ class Mpu6050:
     ):
         self._i2c = i2c
         self._addr = addr
+        self._has_read_into = hasattr(i2c, "readfrom_mem_into")
+        self._buf = bytearray(6)
         self._timer = NonBlockingTimer(sample_ms, periodic=True)
         self._shake_threshold_g = float(shake_threshold_g)
         self._tamper_threshold_g = float(tamper_threshold_g)
@@ -60,7 +62,11 @@ class Mpu6050:
     # Legge i tre assi di accelerazione (ax, ay, az) espressi in g
     def read_accel_g(self):
         try:
-            data = self._i2c.readfrom_mem(self._addr, self.REG_ACCEL_XOUT_H, 6)
+            if self._has_read_into:
+                self._i2c.readfrom_mem_into(self._addr, self.REG_ACCEL_XOUT_H, self._buf)
+                data = self._buf
+            else:
+                data = self._i2c.readfrom_mem(self._addr, self.REG_ACCEL_XOUT_H, 6)
         except OSError:
             self._available = False
             return None

@@ -4,7 +4,7 @@ from tools.non_blocking_timer import NonBlockingTimer
 class Gy2561:
 
     DEFAULT_ADDR = 0x39
-    DEFAULT_READ_INTERVAL_MS = 2000
+    DEFAULT_READ_INTERVAL_MS = 5000
     DEFAULT_LUX_NIGHT_THRESHOLD = 15.0
     DEFAULT_LUX_HYSTERESIS = 5.0
     MIN_LUX_THRESHOLD = 10.0
@@ -47,6 +47,9 @@ class Gy2561:
     ):
         self._i2c = i2c
         self._addr = addr
+        self._has_read_into = hasattr(i2c, "readfrom_mem_into")
+        self._reg_buf = bytearray(1)
+        self._data_buf = bytearray(2)
         self._gain = gain
         self._integration_time = integration_time
         self._timer = NonBlockingTimer(read_interval_ms, periodic=True)
@@ -60,11 +63,16 @@ class Gy2561:
 
     # Scrive un byte nel registro TSL2561 specificato
     def _write_reg(self, reg, value):
-        self._i2c.writeto_mem(self._addr, self.CMD_BIT | reg, bytes([value]))
+        self._reg_buf[0] = value
+        self._i2c.writeto_mem(self._addr, self.CMD_BIT | reg, self._reg_buf)
 
     # Legge una parola a 16 bit little-endian dal registro TSL2561
     def _read_u16(self, reg):
-        data = self._i2c.readfrom_mem(self._addr, self.CMD_BIT | reg, 2)
+        if self._has_read_into:
+            self._i2c.readfrom_mem_into(self._addr, self.CMD_BIT | reg, self._data_buf)
+            data = self._data_buf
+        else:
+            data = self._i2c.readfrom_mem(self._addr, self.CMD_BIT | reg, 2)
         return data[0] | (data[1] << 8)
 
     # Configura i registri di accensione, gain e tempo di integrazione del TSL2561

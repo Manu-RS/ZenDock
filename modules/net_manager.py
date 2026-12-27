@@ -168,7 +168,7 @@ class _MiniMQTT:
             op, body = self._rxq.pop(0)
             self._dispatch_pub(op, body)
             return op
-        if self.sock is None or not select.select([self.sock], [], [], 0)[0]:
+        if self.sock is None or not select.select((self.sock,), (), (), 0)[0]:
             return None
         self.sock.settimeout(3)
         op, body = self._read_pkt()

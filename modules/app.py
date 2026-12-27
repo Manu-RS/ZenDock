@@ -91,6 +91,8 @@ class ZenDockApp:
         self.oled_menu = OledMenu(self.oled, self.encoder, self.pir_sensor, self.gy2561, self.dht22, self.zen_controller, self.alarm_controller, self.sleep_controller, self.clock_sync, self.net_manager, cm)
         self._env_t = NonBlockingTimer(int(g("env_sample_min", 15)) * 60000, periodic=True, auto_start=True)
         self._gc_t = NonBlockingTimer(30000, periodic=True, auto_start=True)
+        self._always_sensors = (self.encoder, self.hall_sensor, self.ir_dock, self.pir_sensor, self.gy2561, self.dht22)
+        self._modules = (self.clock_sync, self.buzzer, self.led_manager, self.zen_controller, self.alarm_controller, self.sleep_controller, self.oled_menu)
         gc.collect()
 
     def _on_wifi_connected(self):
@@ -189,13 +191,17 @@ class ZenDockApp:
             self._reset_fn()
 
     def step(self):
-        for s in (self.encoder, self.hall_sensor, self.ir_dock, self.pir_sensor, self.ultrasonic, self.gy2561, self.mpu6050, self.dht22):
+        for s in self._always_sensors:
             s.update()
+        if self.zen_controller.is_active():
+            self.ultrasonic.update()
+        if self.alarm_controller.is_ringing() or self.config_manager.get("tamper_enabled", False):
+            self.mpu6050.update()
         if self._rst_req or self.encoder.is_soft_reset_triggered():
             self.perform_soft_reset()
             return False
         self.sportello.update(update_hall=False)
-        for m in (self.clock_sync, self.buzzer, self.led_manager, self.zen_controller, self.alarm_controller, self.sleep_controller, self.oled_menu):
+        for m in self._modules:
             m.update()
         self.net_manager.update(telemetry_data=self._build_telemetry)
         if self.net_manager.is_mqtt_connected() and self.alarm_controller.consume_sync_dirty():

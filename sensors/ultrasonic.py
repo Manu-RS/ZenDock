@@ -6,7 +6,7 @@ from tools.non_blocking_timer import NonBlockingTimer
 class Ultrasonic:
 
     DEFAULT_TIMEOUT_US = 12000
-    DEFAULT_SAMPLE_MS = 120
+    DEFAULT_SAMPLE_MS = 150
     DEFAULT_HAND_CM = 10.0
     MIN_HAND_CM = 5.0
     MAX_HAND_CM = 20.0
@@ -56,9 +56,21 @@ class Ultrasonic:
 
     # Calcola la mediana sulla finestra scorrevole di letture valide
     def _median(self, values):
+        n = len(values)
+        if n == 1:
+            return values[0]
+        if n == 2:
+            return round((values[0] + values[1]) / 2.0, 1)
+        if n == 3:
+            a, b, c = values[0], values[1], values[2]
+            if a > b:
+                a, b = b, a
+            if b > c:
+                b = c
+            return b if a <= b else a
         ordered = sorted(values)
-        mid = len(ordered) // 2
-        if len(ordered) % 2 == 1:
+        mid = n // 2
+        if n % 2 == 1:
             return ordered[mid]
         return round((ordered[mid - 1] + ordered[mid]) / 2.0, 1)
 
