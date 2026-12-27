@@ -2,6 +2,7 @@ import json
 import os
 
 
+# Gestore persistente su flash per configurazione app, reti Wi-Fi/MQTT e stato lancette
 class ConfigManager:
 
     CONFIG_PATH = "config.json"
@@ -68,26 +69,28 @@ class ConfigManager:
     DEFAULT_CLOCK_STATE = {"mechanical_minutes": 0, "step_remainder": 0.0}
 
     def __init__(self, config_path=CONFIG_PATH, wifi_path=WIFI_PATH, clock_state_path=CLOCK_STATE_PATH):
-        self._cfg_p = config_path
-        self._wifi_p = wifi_path
-        self._clk_p = clock_state_path
-        self._cfg = self._copy(self.DEFAULT_CONFIG)
+        self._cfg_path = config_path
+        self._wifi_path = wifi_path
+        self._clk_path = clock_state_path
+        self._config = self._copy(self.DEFAULT_CONFIG)
         self._wifi = self._copy(self.DEFAULT_WIFI)
-        self._clk = dict(self.DEFAULT_CLOCK_STATE)
+        self._clock_state = dict(self.DEFAULT_CLOCK_STATE)
 
-    def _copy(self, d):
+    # Copia profonda superficiale per dizionari/liste di configurazione (evita mutazioni condivise)
+    def _copy(self, data):
         out = {}
-        for k, v in d.items():
-            if isinstance(v, list):
-                out[k] = [dict(x) if isinstance(x, dict) else x for x in v]
+        for key, val in data.items():
+            if isinstance(val, list):
+                out[key] = [dict(item) if isinstance(item, dict) else item for item in val]
             else:
-                out[k] = dict(v) if isinstance(v, dict) else v
+                out[key] = dict(val) if isinstance(val, dict) else val
         return out
 
+    # Scrive un JSON su file temporaneo e lo sostituisce in modo atomico su flash
     def _atomic_write_json(self, path, data):
         tmp = path + ".tmp"
         with open(tmp, "w") as fp:
-            fp.write(json.dumps(data))
+            json.dump(data, fp)
             fp.flush()
         if hasattr(os, "replace"):
             os.replace(tmp, path)
@@ -106,19 +109,17 @@ class ConfigManager:
             except OSError:
                 pass
 
-    def _load(self, path, defaults):
-        res = self._copy(defaults)
+    def _load(self, path):
         try:
             with open(path, "r") as fp:
                 data = json.load(fp)
             if isinstance(data, dict):
-                for k, v in data.items():
-                    if k in res:
-                        res[k] = v
+                return data
         except (OSError, ValueError):
             pass
-        return res
+        return {}
 
+    # Valida tipo, range e valori ammessi per una singola chiave di configurazione
     def _validate(self, key, val):
         if key not in self.DEFAULT_CONFIG:
             raise KeyError(key)
@@ -126,45 +127,45 @@ class ConfigManager:
             if isinstance(val, bool):
                 raise ValueError(key)
             lo, hi = self.CONFIG_RANGES[key]
-            v = int(val) if isinstance(self.DEFAULT_CONFIG[key], int) else float(val)
-            if not (lo <= v <= hi):
+            num = int(val) if isinstance(self.DEFAULT_CONFIG[key], int) else float(val)
+            if not (lo <= num <= hi):
                 raise ValueError(key)
-            return v
+            return num
         if key == "buzzer_melody":
-            m = str(val).strip().lower()
-            if m not in self.ALLOWED_MELODIES:
+            melody = str(val).strip().lower()
+            if melody not in self.ALLOWED_MELODIES:
                 raise ValueError(key)
-            return m
+            return melody
         if key == "ir_logic":
-            m = str(val).strip().upper()
-            if m not in self.ALLOWED_IR_LOGICS:
+            logic = str(val).strip().upper()
+            if logic not in self.ALLOWED_IR_LOGICS:
                 raise ValueError(key)
-            return m
+            return logic
         if key in self._BOOL_KEYS:
             return bool(val)
         if key in self._LIMITS:
             typ, lo, hi = self._LIMITS[key]
-            v = typ(val)
-            if v < lo or (hi is not None and v > hi):
+            num = typ(val)
+            if num < lo or (hi is not None and num > hi):
                 raise ValueError(key)
-            return v
+            return num
         if key == "alarms":
             if not isinstance(val, list):
                 raise ValueError(key)
-            return [dict(x) if isinstance(x, dict) else x for x in val]
+            return [dict(item) if isinstance(item, dict) else item for item in val]
         return val
 
     @staticmethod
     def _parse_port(val):
         if val is None or isinstance(val, bool):
             return None
-        s = str(val).strip()
-        if not s:
+        port_str = str(val).strip()
+        if not port_str:
             return None
-        p = int(s)
-        if not (1 <= p <= 65535):
+        port = int(port_str)
+        if not (1 <= port <= 65535):
             raise ValueError("mqtt_port")
-        return p
+        return port
 
     def _clean_net(self, entry, strict_port=False):
         if not isinstance(entry, dict) or not entry.get("ssid"):
@@ -173,119 +174,123 @@ class ConfigManager:
         if not ssid:
             return None
         out = {"ssid": ssid, "password": str(entry.get("password", ""))}
-        b = entry.get("mqtt_broker")
-        if b is not None:
-            bs = str(b).strip()
-            if bs:
-                out["mqtt_broker"] = bs
+        raw_broker = entry.get("mqtt_broker")
+        if raw_broker is not None:
+            broker_str = str(raw_broker).strip()
+            if broker_str:
+                out["mqtt_broker"] = broker_str
         if "mqtt_port" in entry:
             try:
-                p = self._parse_port(entry.get("mqtt_port"))
-                if p is not None:
-                    out["mqtt_port"] = p
+                port = self._parse_port(entry.get("mqtt_port"))
+                if port is not None:
+                    out["mqtt_port"] = port
             except (ValueError, TypeError):
                 if strict_port:
                     raise ValueError("mqtt_port")
         return out
 
+    # Carica da flash config.json, wifi.json e clock_state.json facendo fallback sui default
     def load_all(self):
-        raw = self._load(self._cfg_p, self.DEFAULT_CONFIG)
-        self._cfg = self._copy(self.DEFAULT_CONFIG)
-        for k, v in raw.items():
+        raw_cfg = self._load(self._cfg_path)
+        self._config = self._copy(self.DEFAULT_CONFIG)
+        for key, val in raw_cfg.items():
             try:
-                self._cfg[k] = self._validate(k, v)
+                self._config[key] = self._validate(key, val)
             except (KeyError, ValueError, TypeError):
                 pass
 
-        rw = self._load(self._wifi_p, self.DEFAULT_WIFI)
+        raw_wifi = self._load(self._wifi_path)
         self._wifi = self._copy(self.DEFAULT_WIFI)
-        if isinstance(rw.get("networks"), list):
+        if isinstance(raw_wifi.get("networks"), list):
             nets = []
-            for e in rw["networks"]:
-                cn = self._clean_net(e, strict_port=False)
-                if cn is not None:
-                    nets.append(cn)
+            for entry in raw_wifi["networks"]:
+                cleaned = self._clean_net(entry, strict_port=False)
+                if cleaned is not None:
+                    nets.append(cleaned)
             self._wifi["networks"] = nets
-        for f in ("mqtt_broker", "mqtt_user", "mqtt_pass", "client_id"):
-            if rw.get(f) is not None:
-                self._wifi[f] = str(rw[f])
+        for field in ("mqtt_broker", "mqtt_user", "mqtt_pass", "client_id"):
+            if raw_wifi.get(field) is not None:
+                self._wifi[field] = str(raw_wifi[field])
         try:
-            p = self._parse_port(rw.get("mqtt_port", 1883))
-            if p is not None:
-                self._wifi["mqtt_port"] = p
+            port = self._parse_port(raw_wifi.get("mqtt_port", 1883))
+            if port is not None:
+                self._wifi["mqtt_port"] = port
         except (ValueError, TypeError):
             pass
 
-        rc = self._load(self._clk_p, self.DEFAULT_CLOCK_STATE)
+        raw_clk = self._load(self._clk_path)
         try:
-            mm = int(rc.get("mechanical_minutes", 0)) % 720
+            mech_min = int(raw_clk.get("mechanical_minutes", 0)) % 720
         except (ValueError, TypeError):
-            mm = 0
+            mech_min = 0
         try:
-            sr = float(rc.get("step_remainder", 0.0))
+            step_rem = float(raw_clk.get("step_remainder", 0.0))
         except (ValueError, TypeError):
-            sr = 0.0
-        self._clk = {"mechanical_minutes": mm, "step_remainder": sr}
+            step_rem = 0.0
+        self._clock_state = {"mechanical_minutes": mech_min, "step_remainder": step_rem}
         return True
 
     def get(self, key, default=None):
-        v = self._cfg.get(key, default)
-        if isinstance(v, list):
-            return [dict(x) if isinstance(x, dict) else x for x in v]
-        return v
+        val = self._config.get(key, default)
+        if isinstance(val, list):
+            return [dict(item) if isinstance(item, dict) else item for item in val]
+        return val
 
     def set(self, key, value, save=True):
-        v = self._validate(key, value)
-        self._cfg[key] = v
+        validated = self._validate(key, value)
+        self._config[key] = validated
         if save:
             self.save_config()
-        return v
+        return validated
 
+    # Applica un dizionario parziale di modifiche e salva su flash se almeno un valore cambia
     def update_config(self, patch, strict=False):
         if not isinstance(patch, dict):
             raise ValueError("patch")
         applied = {}
-        for k, v in patch.items():
-            if k not in self.DEFAULT_CONFIG:
+        for key, val in patch.items():
+            if key not in self.DEFAULT_CONFIG:
                 if strict:
-                    raise KeyError(k)
+                    raise KeyError(key)
                 continue
             try:
-                applied[k] = self._validate(k, v)
+                applied[key] = self._validate(key, val)
             except (ValueError, TypeError):
                 if strict:
                     raise
         if applied:
-            self._cfg.update(applied)
+            self._config.update(applied)
             self.save_config()
         return applied
 
     def save_config(self):
-        self._atomic_write_json(self._cfg_p, self._cfg)
+        self._atomic_write_json(self._cfg_path, self._config)
 
     def get_config_dict(self):
-        return self._copy(self._cfg)
+        return self._copy(self._config)
 
     def get_wifi_config(self):
         return self._copy(self._wifi)
 
+    # Restituisce (broker, porta) usando l'eventuale override associato all'SSID attivo
     def get_mqtt_target(self, ssid=None):
         broker = self._wifi["mqtt_broker"]
         port = self._wifi["mqtt_port"]
         if ssid:
-            for n in self._wifi["networks"]:
-                if n.get("ssid") == ssid:
-                    if n.get("mqtt_broker"):
-                        broker = n["mqtt_broker"]
-                    if n.get("mqtt_port") is not None:
-                        port = n["mqtt_port"]
+            for net in self._wifi["networks"]:
+                if net.get("ssid") == ssid:
+                    if net.get("mqtt_broker"):
+                        broker = net["mqtt_broker"]
+                    if net.get("mqtt_port") is not None:
+                        port = net["mqtt_port"]
                     break
         return broker, int(port)
 
+    # Aggiorna reti Wi-Fi e parametri broker MQTT salvando su wifi.json
     def update_wifi_config(self, wifi_patch):
         if not isinstance(wifi_patch, dict):
             raise ValueError("wifi_patch")
-        ch = False
+        changed = False
         act = wifi_patch.get("action")
         per_net_act = False
         if act is not None:
@@ -294,9 +299,9 @@ class ConfigManager:
             if act in ("add", "upsert", "set") and ssid:
                 per_net_act = True
                 target = None
-                for n in self._wifi["networks"]:
-                    if n["ssid"] == ssid:
-                        target = n
+                for net in self._wifi["networks"]:
+                    if net["ssid"] == ssid:
+                        target = net
                         break
                 if target is None:
                     target = {"ssid": ssid, "password": str(wifi_patch.get("password", ""))}
@@ -304,62 +309,64 @@ class ConfigManager:
                 elif "password" in wifi_patch and wifi_patch["password"] is not None:
                     target["password"] = str(wifi_patch["password"])
                 if "mqtt_broker" in wifi_patch:
-                    bs = str(wifi_patch["mqtt_broker"]).strip() if wifi_patch["mqtt_broker"] is not None else ""
-                    if bs:
-                        target["mqtt_broker"] = bs
+                    broker_str = str(wifi_patch["mqtt_broker"]).strip() if wifi_patch["mqtt_broker"] is not None else ""
+                    if broker_str:
+                        target["mqtt_broker"] = broker_str
                     else:
                         target.pop("mqtt_broker", None)
                 if "mqtt_port" in wifi_patch:
-                    p = self._parse_port(wifi_patch["mqtt_port"])
-                    if p is not None:
-                        target["mqtt_port"] = p
+                    port = self._parse_port(wifi_patch["mqtt_port"])
+                    if port is not None:
+                        target["mqtt_port"] = port
                     else:
                         target.pop("mqtt_port", None)
-                ch = True
+                changed = True
             elif act in ("remove", "delete") and ssid:
-                nets = [n for n in self._wifi["networks"] if n["ssid"] != ssid]
+                nets = [net for net in self._wifi["networks"] if net["ssid"] != ssid]
                 if len(nets) != len(self._wifi["networks"]):
                     self._wifi["networks"] = nets
-                    ch = True
+                    changed = True
 
         if isinstance(wifi_patch.get("networks"), list):
-            cleaned, seen = [], set()
-            for e in wifi_patch["networks"]:
-                cn = self._clean_net(e, strict_port=True)
-                if cn is not None and cn["ssid"] not in seen:
-                    seen.add(cn["ssid"])
-                    cleaned.append(cn)
+            cleaned = []
+            seen = set()
+            for entry in wifi_patch["networks"]:
+                net = self._clean_net(entry, strict_port=True)
+                if net is not None and net["ssid"] not in seen:
+                    seen.add(net["ssid"])
+                    cleaned.append(net)
             self._wifi["networks"] = cleaned
-            ch = True
+            changed = True
 
         global_fields = ("mqtt_user", "mqtt_pass", "client_id") if per_net_act else ("mqtt_broker", "mqtt_user", "mqtt_pass", "client_id")
-        for f in global_fields:
-            if f in wifi_patch and wifi_patch[f] is not None:
-                self._wifi[f] = str(wifi_patch[f]) if f == "mqtt_pass" else str(wifi_patch[f]).strip()
-                ch = True
+        for field in global_fields:
+            if field in wifi_patch and wifi_patch[field] is not None:
+                self._wifi[field] = str(wifi_patch[field]) if field == "mqtt_pass" else str(wifi_patch[field]).strip()
+                changed = True
 
         if not per_net_act and wifi_patch.get("mqtt_port") is not None:
-            p = self._parse_port(wifi_patch["mqtt_port"])
-            if p is None:
+            port = self._parse_port(wifi_patch["mqtt_port"])
+            if port is None:
                 raise ValueError("mqtt_port")
-            self._wifi["mqtt_port"] = p
-            ch = True
+            self._wifi["mqtt_port"] = port
+            changed = True
 
-        if ch:
-            self._atomic_write_json(self._wifi_p, self._wifi)
+        if changed:
+            self._atomic_write_json(self._wifi_path, self._wifi)
         return self.get_public_wifi_info()
 
+    # Restituisce le info Wi-Fi senza esporre le password su MQTT
     def get_public_wifi_info(self):
         nets = []
-        for n in self._wifi["networks"]:
-            item = {"ssid": n["ssid"]}
-            if n.get("mqtt_broker"):
-                item["mqtt_broker"] = n["mqtt_broker"]
-            if n.get("mqtt_port") is not None:
-                item["mqtt_port"] = n["mqtt_port"]
+        for net in self._wifi["networks"]:
+            item = {"ssid": net["ssid"]}
+            if net.get("mqtt_broker"):
+                item["mqtt_broker"] = net["mqtt_broker"]
+            if net.get("mqtt_port") is not None:
+                item["mqtt_port"] = net["mqtt_port"]
             nets.append(item)
         return {
-            "ssids": [n["ssid"] for n in self._wifi["networks"]],
+            "ssids": [net["ssid"] for net in self._wifi["networks"]],
             "networks": nets,
             "mqtt_broker": self._wifi["mqtt_broker"],
             "mqtt_port": self._wifi["mqtt_port"],
@@ -367,17 +374,17 @@ class ConfigManager:
         }
 
     def get_clock_state(self):
-        return dict(self._clk)
+        return dict(self._clock_state)
 
     def save_clock_state(self, mechanical_minutes, step_remainder=0.0):
-        self._clk = {
+        self._clock_state = {
             "mechanical_minutes": int(mechanical_minutes) % 720,
             "step_remainder": float(step_remainder),
         }
-        self._atomic_write_json(self._clk_p, self._clk)
+        self._atomic_write_json(self._clk_path, self._clock_state)
 
     def next_stat_id(self):
-        nid = int(self._cfg.get("last_stat_id", 0)) + 1
-        self._cfg["last_stat_id"] = nid
+        next_id = int(self._config.get("last_stat_id", 0)) + 1
+        self._config["last_stat_id"] = next_id
         self.save_config()
-        return nid
+        return next_id

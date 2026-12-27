@@ -1,6 +1,7 @@
 import time
 
 
+# Sincronizza l'orario logico (24h) con le lancette meccaniche (12h)
 class ClockSync:
 
     MINUTES_PER_12H = 720
@@ -8,80 +9,85 @@ class ClockSync:
     CHECKPOINT_DELTA_MIN = 15
 
     def __init__(self, clock, config_manager):
-        self._clk = clock
-        self._cfg = config_manager
+        self._clock = clock
+        self._config = config_manager
         self._valid = False
-        self._base_s = 0
+        self._base_sec = 0
         self._base_ms = time.ticks_ms()
-        self._h = 0
-        self._m = 0
-        self._s = 0
-        self._ep_ok = False
-        self._ep_s = 0
-        self._tz = 0
-        self._mech = 0
-        self._saved_m = 0
-        self._last_m = None
-        self._tgt_m = None
-        self._pend = False
+        self._hour = 0
+        self._minute = 0
+        self._second = 0
+        self._epoch_valid = False
+        self._epoch_sec = 0
+        self._tz_offset_s = 0
+        self._saved_min = 0
+        self._last_min = None
+        self._target_min = None
+        self._pending_save = False
 
+    # Aggiorna ore, minuti e secondi correnti a partire da ticks_ms() senza blocchi
     def _refresh(self):
         now = time.ticks_ms()
         diff = time.ticks_diff(now, self._base_ms)
         if diff < 0:
             self._base_ms = now
             diff = 0
-        el = diff // 1000
-        if el >= 60:
-            self._base_s = (self._base_s + el) % 86400
-            if self._ep_ok:
-                self._ep_s += el
+        elapsed_s = diff // 1000
+        if elapsed_s >= 60:
+            self._base_sec = (self._base_sec + elapsed_s) % self.SECONDS_PER_DAY
+            if self._epoch_valid:
+                self._epoch_sec += elapsed_s
             self._base_ms = now - (diff % 1000)
-            el = 0
-        sec = (self._base_s + el) % 86400
-        self._h = sec // 3600
-        self._m = (sec % 3600) // 60
-        self._s = sec % 60
+            elapsed_s = 0
+        sec = (self._base_sec + elapsed_s) % self.SECONDS_PER_DAY
+        self._hour = sec // 3600
+        self._minute = (sec % 3600) // 60
+        self._second = sec % 60
 
     def _persist(self):
-        mm, rem = self._clk.get_mechanical_state()
-        self._mech = self._saved_m = mm
-        self._cfg.save_clock_state(mm, rem)
-        self._pend = False
+        mech_min, rem = self._clock.get_mechanical_state()
+        self._saved_min = mech_min
+        self._config.save_clock_state(mech_min, rem)
+        self._pending_save = False
 
+    # Ripristina l'ultima posizione nota delle lancette dalla flash al boot
     def load_from_flash(self):
-        st = self._cfg.get_clock_state()
-        mm = int(st.get("mechanical_minutes", 0)) % 720
-        rem = float(st.get("step_remainder", 0.0))
-        self._clk.set_mechanical_state(mm, step_remainder=rem)
-        self._mech = self._saved_m = self._tgt_m = mm
-        self._pend = False
+        state = self._config.get_clock_state()
+        mech_min = int(state.get("mechanical_minutes", 0)) % self.MINUTES_PER_12H
+        rem = float(state.get("step_remainder", 0.0))
+        self._clock.set_mechanical_state(mech_min, step_remainder=rem)
+        self._saved_min = mech_min
+        self._target_min = mech_min
+        self._pending_save = False
         if self._valid:
             self.align_if_needed()
-        return (mm, rem)
+        return (mech_min, rem)
 
+    # Imposta l'orario logico 24h e avvia l'allineamento delle lancette meccaniche
     def set_logical_time(self, hours, minutes, seconds=0):
-        h, m, s = int(hours), int(minutes), int(seconds)
-        if not (0 <= h < 24 and 0 <= m < 60 and 0 <= s < 60):
+        hour, minute, sec = int(hours), int(minutes), int(seconds)
+        if not (0 <= hour < 24 and 0 <= minute < 60 and 0 <= sec < 60):
             raise ValueError("time")
-        self._base_s = h * 3600 + m * 60 + s
+        self._base_sec = hour * 3600 + minute * 60 + sec
         self._base_ms = time.ticks_ms()
-        self._h, self._m, self._s = h, m, s
+        self._hour, self._minute, self._second = hour, minute, sec
         self._valid = True
-        self._last_m = h * 60 + m
+        self._last_min = hour * 60 + minute
         self.align_if_needed()
 
     def set_epoch(self, epoch_s, tz_offset_s=0):
         ep, tz = int(epoch_s), int(tz_offset_s)
-        sec = (ep + tz) % 86400
-        self._ep_s, self._tz, self._ep_ok = ep, tz, True
+        sec = (ep + tz) % self.SECONDS_PER_DAY
+        self._epoch_sec = ep
+        self._tz_offset_s = tz
+        self._epoch_valid = True
         self.set_logical_time(sec // 3600, (sec % 3600) // 60, sec % 60)
 
     def apply_time_sync_payload(self, payload):
         if not isinstance(payload, dict):
             return False
         if payload.get("epoch") is not None:
-            self.set_epoch(int(payload["epoch"]), int(payload.get("tz_offset_s", self._tz)))
+            self.set_epoch(int(payload["epoch"]), int(payload.get("tz_offset_s", self._tz_offset_s)))
             return True
         if "hours" in payload and "minutes" in payload:
             self.set_logical_time(int(payload["hours"]), int(payload["minutes"]), int(payload.get("seconds", 0)))
@@ -89,17 +95,18 @@ class ClockSync:
         return False
 
     def get_epoch(self):
-        if not self._ep_ok:
+        if not self._epoch_valid:
             return int(time.time())
         self._refresh()
-        return self._ep_s + max(0, time.ticks_diff(time.ticks_ms(), self._base_ms) // 1000)
+        return self._epoch_sec + max(0, time.ticks_diff(time.ticks_ms(), self._base_ms) // 1000)
 
+    # Recovery manuale: salva la posizione reale attuale delle lancette e riallinea se serve
     def set_mechanical_time(self, hours, minutes):
-        h, m = int(hours), int(minutes)
-        if not (0 <= m < 60):
+        hour, minute = int(hours), int(minutes)
+        if not (0 <= minute < 60):
             raise ValueError("min")
-        self._clk.set_time(h, m, step_remainder=0.0)
-        self._mech = self._tgt_m = (h % 12) * 60 + m
+        self._clock.set_time(hour, minute, step_remainder=0.0)
+        self._target_min = (hour % 12) * 60 + minute
         self._persist()
         if self._valid:
             self.align_if_needed()
@@ -108,37 +115,36 @@ class ClockSync:
         if not self._valid:
             return False
         self._refresh()
-        tgt = (self._h % 12) * 60 + self._m
-        if self._clk.is_moving() and self._tgt_m == tgt:
+        target = (self._hour % 12) * 60 + self._minute
+        if self._clock.is_moving() and self._target_min == target:
             return False
-        mm, _ = self._clk.get_mechanical_state()
-        self._mech = mm
-        if mm == tgt and not self._clk.is_moving():
-            self._tgt_m = tgt
+        mech_min, _ = self._clock.get_mechanical_state()
+        if mech_min == target and not self._clock.is_moving():
+            self._target_min = target
             return False
-        self._tgt_m = tgt
-        self._pend = True
-        self._clk.smart_move_to(self._h % 12, self._m)
+        self._target_min = target
+        self._pending_save = True
+        self._clock.smart_move_to(self._hour % 12, self._minute)
         return True
 
+    # Avanza il motore passo-passo e salva checkpoint su flash ogni 15 minuti o a fine corsa
     def update(self):
         if self._valid:
             self._refresh()
-            cm = self._h * 60 + self._m
-            if cm != self._last_m:
-                self._last_m = cm
+            cur_min = self._hour * 60 + self._minute
+            if cur_min != self._last_min:
+                self._last_min = cur_min
                 self.align_if_needed()
-        mov = self._clk.update()
-        mm, _ = self._clk.get_mechanical_state()
-        self._mech = mm
-        if mov and self._pend:
-            d = abs(mm - self._saved_m)
-            if min(d, 720 - d) >= self.CHECKPOINT_DELTA_MIN:
+        moving = self._clock.update()
+        mech_min, _ = self._clock.get_mechanical_state()
+        if moving and self._pending_save:
+            delta = abs(mech_min - self._saved_min)
+            if min(delta, self.MINUTES_PER_12H - delta) >= self.CHECKPOINT_DELTA_MIN:
                 self._persist()
-                self._pend = True
-        elif not mov and self._pend:
+                self._pending_save = True
+        elif not moving and self._pending_save:
             self._persist()
-        return mov
+        return moving
 
     def is_logical_valid(self):
         return self._valid
@@ -146,25 +152,25 @@ class ClockSync:
     def get_logical_time(self):
         if self._valid:
             self._refresh()
-        return (self._h, self._m)
+        return (self._hour, self._minute)
 
     def get_logical_time_hms(self):
         if self._valid:
             self._refresh()
-        return (self._h, self._m, self._s)
+        return (self._hour, self._minute, self._second)
 
     def get_formatted_logical_time(self):
-        h, m = self.get_logical_time()
-        return "%02d:%02d" % (h, m)
+        hour, minute = self.get_logical_time()
+        return "%02d:%02d" % (hour, minute)
 
     def get_mechanical_time(self):
-        return self._clk.get_time()
+        return self._clock.get_time()
 
     def get_formatted_mechanical_time(self):
-        return self._clk.get_formatted_time()
+        return self._clock.get_formatted_time()
 
     def is_aligning(self):
-        return self._clk.is_moving()
+        return self._clock.is_moving()
 
     def flush(self):
         self._persist()
