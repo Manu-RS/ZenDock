@@ -220,7 +220,7 @@
   {
     "id": "grp_sys_tuning",
     "type": "ui-group",
-    "name": "Taratura Dinamica Sensori (Range Vincolati)",
+    "name": "Taratura Dinamica Sensori",
     "page": "page_sys",
     "width": 6,
     "height": 1,
@@ -1116,46 +1116,12 @@
     "type": "function",
     "z": "tab_zendock",
     "name": "Sync config.json ESP32 -> Widget Taratura",
-    "func": "const c = msg.payload;\nif (!c || typeof c !== 'object') return new Array(11).fill(null);\nconst out = [\n    c.lux_night_threshold !== undefined ? { payload: Number(c.lux_night_threshold) } : null,\n    c.hand_distance_cm !== undefined ? { payload: Number(c.hand_distance_cm) } : null,\n    c.buzzer_freq_hz !== undefined ? { payload: Number(c.buzzer_freq_hz) } : null,\n    c.buzzer_melody !== undefined ? { payload: String(c.buzzer_melody) } : null,\n    c.oled_sleep_sec !== undefined ? { payload: Number(c.oled_sleep_sec) } : null,\n    c.ir_logic !== undefined ? { payload: String(c.ir_logic) } : null,\n    c.ir_active_low !== undefined ? { payload: Boolean(c.ir_active_low) } : null,\n    c.hall_active_low !== undefined ? { payload: Boolean(c.hall_active_low) } : null,\n    c.lux_hysteresis !== undefined ? { payload: Number(c.lux_hysteresis) } : null,\n    c.shake_threshold_g !== undefined ? { payload: Number(c.shake_threshold_g) } : null,\n    {\n        payload: {\n            synced_at: new Date().toLocaleTimeString('it-IT'),\n            lux_night_threshold: c.lux_night_threshold,\n            lux_hysteresis: c.lux_hysteresis,\n            hand_distance_cm: c.hand_distance_cm,\n            buzzer_freq_hz: c.buzzer_freq_hz,\n            buzzer_melody: c.buzzer_melody,\n            oled_sleep_sec: c.oled_sleep_sec,\n            ir_logic: c.ir_logic,\n            ir_active_low: c.ir_active_low,\n            hall_active_low: c.hall_active_low,\n            shake_threshold_g: c.shake_threshold_g\n        }\n    }\n];\nreturn out;",
-    "outputs": 11,
+    "func": "const c = msg.payload;\nif (!c || typeof c !== 'object') return new Array(8).fill(null);\nconst out = [\n    c.lux_night_threshold !== undefined ? { payload: Number(c.lux_night_threshold) } : null,\n    c.hand_distance_cm !== undefined ? { payload: Number(c.hand_distance_cm) } : null,\n    c.buzzer_freq_hz !== undefined ? { payload: Number(c.buzzer_freq_hz) } : null,\n    c.buzzer_melody !== undefined ? { payload: String(c.buzzer_melody) } : null,\n    c.oled_sleep_sec !== undefined ? { payload: Number(c.oled_sleep_sec) } : null,\n    c.lux_hysteresis !== undefined ? { payload: Number(c.lux_hysteresis) } : null,\n    c.shake_threshold_g !== undefined ? { payload: Number(c.shake_threshold_g) } : null,\n    {\n        payload: {\n            synced_at: new Date().toLocaleTimeString('it-IT'),\n            lux_night_threshold: c.lux_night_threshold,\n            lux_hysteresis: c.lux_hysteresis,\n            hand_distance_cm: c.hand_distance_cm,\n            buzzer_freq_hz: c.buzzer_freq_hz,\n            buzzer_melody: c.buzzer_melody,\n            oled_sleep_sec: c.oled_sleep_sec,\n            shake_threshold_g: c.shake_threshold_g\n        }\n    }\n];\nreturn out;",
+    "outputs": 8,
     "noerr": 0,
     "x": 460,
     "y": 1170,
-    "wires": [
-      [
-        "ui_sld_lux"
-      ],
-      [
-        "ui_sld_us"
-      ],
-      [
-        "ui_sld_buz_freq"
-      ],
-      [
-        "ui_dd_buz_melody"
-      ],
-      [
-        "ui_sld_oled_sleep"
-      ],
-      [
-        "ui_dd_ir_logic"
-      ],
-      [
-        "ui_sw_ir_active_low"
-      ],
-      [
-        "ui_sw_hall_active_low"
-      ],
-      [
-        "ui_sld_lux_hyst"
-      ],
-      [
-        "ui_sld_shake_g"
-      ],
-      [
-        "ui_tpl_config_summary"
-      ]
-    ]
+    "wires": [["ui_sld_lux"], ["ui_sld_us"], ["ui_sld_buz_freq"], ["ui_dd_buz_melody"], ["ui_sld_oled_sleep"], ["ui_sld_lux_hyst"], ["ui_sld_shake_g"], ["ui_tpl_config_summary"]]
   },
   {
     "id": "ui_tpl_config_summary",
@@ -1166,7 +1132,7 @@
     "width": 6,
     "height": 0,
     "name": "Stato Configurazione ESP32",
-    "format": "<template>\n  <div style=\"padding:12px 14px;border-radius:12px;background:#f0fdfa;border:1px solid #99f6e4;color:#134e4a;display:flex;flex-direction:column;gap:8px;\">\n    <div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;\">\n      <strong>Configurazione sincronizzata con ESP32</strong>\n      <span class=\"zd-pill zd-pill-teal zd-num\">{{ msg?.payload?.synced_at || 'In attesa...' }}</span>\n    </div>\n    <div v-if=\"msg?.payload?.synced_at\" style=\"display:flex;flex-wrap:wrap;gap:6px;\">\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">Lux &le; {{ msg.payload.lux_night_threshold }} (+{{ msg.payload.lux_hysteresis }})</span>\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">Mano &le; {{ msg.payload.hand_distance_cm }} cm</span>\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">Buzzer {{ msg.payload.buzzer_freq_hz }} Hz ({{ msg.payload.buzzer_melody }})</span>\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">OLED {{ Math.round((msg.payload.oled_sleep_sec||60)/60) }} min</span>\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">IR {{ msg.payload.ir_logic }}</span>\n    </div>\n  </div>\n</template>",
+    "format": "<template>\n  <div style=\"padding:12px 14px;border-radius:12px;background:#f0fdfa;border:1px solid #99f6e4;color:#134e4a;display:flex;flex-direction:column;gap:8px;\">\n    <div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;\">\n      <strong>Configurazione sincronizzata con ESP32</strong>\n      <span class=\"zd-pill zd-pill-teal zd-num\">{{ msg?.payload?.synced_at || 'In attesa...' }}</span>\n    </div>\n    <div v-if=\"msg?.payload?.synced_at\" style=\"display:flex;flex-wrap:wrap;gap:6px;\">\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">Lux &le; {{ msg.payload.lux_night_threshold }} (+{{ msg.payload.lux_hysteresis }})</span>\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">Gesture &le; {{ msg.payload.hand_distance_cm }} cm</span>\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">Buzzer {{ msg.payload.buzzer_freq_hz }} Hz ({{ msg.payload.buzzer_melody }})</span>\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">OLED {{ Math.round((msg.payload.oled_sleep_sec||60)/60) }} min</span>\n      <span class=\"zd-pill\" style=\"background:#ffffff;color:#0f766e;border:1px solid #ccfbf1;\">Scuotimento {{ msg.payload.shake_threshold_g ?? '--' }} g</span>\n    </div>\n  </div>\n</template>",
     "templateScope": "local",
     "className": "",
     "x": 850,
@@ -1209,8 +1175,8 @@
     "order": 3,
     "width": 6,
     "height": 1,
-    "name": "Distanza Mano cm (5-20)",
-    "label": "Ultrasuoni Mano (5-20 cm)",
+    "name": "Distanza Gesture cm (5-20)",
+    "label": "Distanza Gesture (5-20 cm)",
     "min": 5,
     "max": 20,
     "step": 1,
@@ -1258,7 +1224,7 @@
     "type": "ui-dropdown",
     "z": "tab_zendock",
     "group": "grp_sys_tuning",
-    "order": 5,
+    "order": 8,
     "width": 6,
     "height": 1,
     "name": "Melodia Buzzer",
@@ -1303,11 +1269,11 @@
     "type": "ui-slider",
     "z": "tab_zendock",
     "group": "grp_sys_tuning",
-    "order": 6,
+    "order": 5,
     "width": 6,
     "height": 1,
     "name": "Sleep OLED (60-300s)",
-    "label": "Spegnimento OLED (60-300 s / 1-5 min)",
+    "label": "Stand-by OLED (60-300 s / 1-5 min)",
     "min": 60,
     "max": 300,
     "step": 60,
@@ -1325,102 +1291,15 @@
     ]
   },
   {
-    "id": "ui_dd_ir_logic",
-    "type": "ui-dropdown",
-    "z": "tab_zendock",
-    "group": "grp_sys_tuning",
-    "order": 7,
-    "width": 6,
-    "height": 1,
-    "name": "Logica IR",
-    "label": "Logica Doppio IR",
-    "options": [
-      {
-        "label": "AND (entrambi i sensori)",
-        "value": "AND"
-      },
-      {
-        "label": "OR (almeno un sensore)",
-        "value": "OR"
-      }
-    ],
-    "typeIsComboBox": false,
-    "msgTrigger": "onChange",
-    "topic": "ir_logic",
-    "topicType": "str",
-    "passthru": false,
-    "x": 180,
-    "y": 1525,
-    "wires": [
-      [
-        "fn_config_patch"
-      ]
-    ]
-  },
-  {
-    "id": "ui_sw_ir_active_low",
-    "type": "ui-switch",
-    "z": "tab_zendock",
-    "group": "grp_sys_tuning",
-    "order": 8,
-    "width": 3,
-    "height": 1,
-    "name": "IR Active Low",
-    "label": "IR Active Low",
-    "onvalue": true,
-    "onvalueType": "bool",
-    "offvalue": false,
-    "offvalueType": "bool",
-    "topic": "ir_active_low",
-    "topicType": "str",
-    "passthru": false,
-    "decouple": false,
-    "layout": "row-spread",
-    "x": 180,
-    "y": 1570,
-    "wires": [
-      [
-        "fn_config_patch"
-      ]
-    ]
-  },
-  {
-    "id": "ui_sw_hall_active_low",
-    "type": "ui-switch",
-    "z": "tab_zendock",
-    "group": "grp_sys_tuning",
-    "order": 9,
-    "width": 3,
-    "height": 1,
-    "name": "Hall Active Low",
-    "label": "Hall Active Low",
-    "onvalue": true,
-    "onvalueType": "bool",
-    "offvalue": false,
-    "offvalueType": "bool",
-    "topic": "hall_active_low",
-    "topicType": "str",
-    "passthru": false,
-    "decouple": false,
-    "layout": "row-spread",
-    "x": 180,
-    "y": 1615,
-    "wires": [
-      [
-        "fn_config_patch"
-      ]
-    ]
-  },
-  {
     "id": "ui_sld_lux_hyst",
     "type": "ui-slider",
     "z": "tab_zendock",
     "group": "grp_sys_tuning",
-    "order": 10,
-    "width": 3,
+    "order": 6,
+    "width": 6,
     "height": 1,
-    "name": "Isteresi Lux",
-    "label": "Isteresi Lux (1-15)",
+    "name": "Margine Cambio Tema",
+    "label": "Margine Cambio Tema (1-15 lux)",
     "min": 1,
     "max": 15,
     "step": 1,
@@ -1442,11 +1321,11 @@
     "type": "ui-slider",
     "z": "tab_zendock",
     "group": "grp_sys_tuning",
-    "order": 11,
-    "width": 3,
+    "order": 7,
+    "width": 6,
     "height": 1,
-    "name": "Soglia Shake (g)",
-    "label": "Shake Sveglia (0.3-2.0 g)",
+    "name": "Soglia Scuotimento (g)",
+    "label": "Intensità Scuotimento Sveglia (0.3-2.0 g)",
     "min": 0.3,
     "max": 2.0,
     "step": 0.1,
@@ -1468,7 +1347,7 @@
     "type": "function",
     "z": "tab_zendock",
     "name": "Valida range & costruisci zendock/config/set",
-    "func": "const key = msg.topic;\nif (!key) return [null, null];\nlet val = msg.payload;\n\nconst ranges = {\n    lux_night_threshold: [10, 50, false],\n    hand_distance_cm: [5, 20, false],\n    buzzer_freq_hz: [600, 2400, true],\n    oled_sleep_sec: [60, 300, true],\n    lux_hysteresis: [0, 50, false],\n    shake_threshold_g: [0.3, 2.5, false]\n};\nconst allowedMelodies = ['classic', 'chime', 'arpeggio', 'urgent', 'zen'];\nconst allowedIr = ['AND', 'OR'];\n\nif (ranges[key]) {\n    const [lo, hi, isInt] = ranges[key];\n    let n = Number(val);\n    if (Number.isNaN(n)) return [null, null];\n    n = Math.max(lo, Math.min(hi, n));\n    val = isInt ? Math.round(n) : Number(n.toFixed(2));\n} else if (key === 'buzzer_melody') {\n    val = String(val).trim().toLowerCase();\n    if (!allowedMelodies.includes(val)) return [null, null];\n} else if (key === 'ir_logic') {\n    val = String(val).trim().toUpperCase();\n    if (!allowedIr.includes(val)) return [null, null];\n} else if (key === 'ir_active_low' || key === 'hall_active_low') {\n    val = Boolean(val);\n}\n\nconst patch = {};\npatch[key] = val;\nreturn [\n    { payload: patch },\n    { payload: `Parametro ${key} = ${val} inviato a ESP32` }\n];",
+    "func": "const key = msg.topic;\nif (!key) return [null, null];\nlet val = msg.payload;\n\nconst ranges = {\n    lux_night_threshold: [10, 50, false],\n    hand_distance_cm: [5, 20, false],\n    buzzer_freq_hz: [600, 2400, true],\n    oled_sleep_sec: [60, 300, true],\n    lux_hysteresis: [0, 50, false],\n    shake_threshold_g: [0.3, 2.5, false]\n};\nconst allowedMelodies = ['classic', 'chime', 'arpeggio', 'urgent', 'zen'];\n\nif (ranges[key]) {\n    const [lo, hi, isInt] = ranges[key];\n    let n = Number(val);\n    if (Number.isNaN(n)) return [null, null];\n    n = Math.max(lo, Math.min(hi, n));\n    val = isInt ? Math.round(n) : Number(n.toFixed(2));\n} else if (key === 'buzzer_melody') {\n    val = String(val).trim().toLowerCase();\n    if (!allowedMelodies.includes(val)) return [null, null];\n} else {\n    return [null, null];\n}\n\nconst patch = {};\npatch[key] = val;\nreturn [\n    { payload: patch },\n    { payload: `Parametro ${key} = ${val} inviato a ESP32` }\n];",
     "outputs": 2,
     "noerr": 0,
     "x": 540,
