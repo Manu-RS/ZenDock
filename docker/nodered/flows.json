@@ -353,7 +353,7 @@
     "type": "function",
     "z": "tab_zendock",
     "name": "Aggrega Stato Live (LWT + Telemetria) & Grafici",
-    "func": "let lwt = flow.get('live_lwt') || 'offline';\nlet tel = flow.get('live_telemetry') || {};\nlet lastSeen = flow.get('live_last_seen') || null;\nlet tempHumMsgs = [];\nlet luxMsg = null;\n\nif (msg.topic === 'zendock/status/lwt') {\n    lwt = String(msg.payload || 'offline').trim().toLowerCase();\n    flow.set('live_lwt', lwt);\n} else if (msg.topic === 'zendock/telemetry' && msg.payload && typeof msg.payload === 'object') {\n    tel = msg.payload;\n    lwt = 'online';\n    const nowDate = new Date();\n    lastSeen = nowDate.toLocaleTimeString('it-IT');\n    flow.set('live_lwt', lwt);\n    flow.set('live_telemetry', tel);\n    flow.set('live_last_seen', lastSeen);\n\n    const tsMs = (typeof tel.ts === 'number' && tel.ts > 1000000000) ? tel.ts * 1000 : Date.now();\n    if (typeof tel.temp === 'number' && !Number.isNaN(tel.temp)) {\n        tempHumMsgs.push({ topic: 'Temperatura (C)', payload: { x: tsMs, y: Number(tel.temp.toFixed(1)) } });\n    }\n    if (typeof tel.hum === 'number' && !Number.isNaN(tel.hum)) {\n        tempHumMsgs.push({ topic: 'Umidita (%)', payload: { x: tsMs, y: Number(tel.hum.toFixed(1)) } });\n    }\n    if (typeof tel.lux === 'number' && !Number.isNaN(tel.lux)) {\n        luxMsg = { topic: 'Luminosita (Lux)', payload: { x: tsMs, y: Number(tel.lux.toFixed(1)) } };\n    }\n}\n\nconst remS = Number(tel.zen_rem_s) || 0;\nconst mm = String(Math.floor(remS / 60)).padStart(2, '0');\nconst ss = String(remS % 60).padStart(2, '0');\nconst doorMismatch = tel.door_cmd === 'closed' && tel.door_phys_closed === false;\n\nconst cardMsg = {\n    payload: {\n        online: lwt === 'online',\n        last_seen: lastSeen || '--:--:--',\n        temp: typeof tel.temp === 'number' ? tel.temp.toFixed(1) : '--',\n        hum: typeof tel.hum === 'number' ? tel.hum.toFixed(1) : '--',\n        lux: typeof tel.lux === 'number' ? tel.lux.toFixed(1) : '--',\n        night_mode: Boolean(tel.night_mode),\n        zen_state: tel.zen_state || 'IDLE',\n        zen_rem_fmt: `${mm}:${ss}`,\n        door_phys_closed: tel.door_phys_closed,\n        door_mismatch: doorMismatch,\n        ir_phone: Boolean(tel.ir_phone),\n        alarm_active_count: Number(tel.alarm_active_count) || 0,\n        alarm_ringing: Boolean(tel.alarm_ringing),\n        sleep_locked: Boolean(tel.sleep_locked),\n        clock_logical: tel.clock_logical || '--:--',\n        clock_mech: tel.clock_mech || '--:--',\n        ssid: tel.ssid || 'Non connesso',\n        rssi: tel.rssi !== undefined && tel.rssi !== null ? tel.rssi : '--'\n    }\n};\n\nreturn [cardMsg, tempHumMsgs.length ? tempHumMsgs : null, luxMsg];",
+    "func": "let lwt = flow.get('live_lwt') || 'offline';\nlet tel = flow.get('live_telemetry') || {};\nlet lastSeen = flow.get('live_last_seen') || null;\nlet tempHumMsgs = [];\nlet luxMsg = null;\n\nif (msg.topic === 'zendock/status/lwt') {\n    lwt = String(msg.payload || 'offline').trim().toLowerCase();\n    flow.set('live_lwt', lwt);\n} else if (msg.topic === 'zendock/telemetry' && msg.payload && typeof msg.payload === 'object') {\n    tel = msg.payload;\n    lwt = 'online';\n    const nowDate = new Date();\n    lastSeen = nowDate.toLocaleTimeString('it-IT');\n    flow.set('live_lwt', lwt);\n    flow.set('live_telemetry', tel);\n    flow.set('live_last_seen', lastSeen);\n\n    const tsMs = (typeof tel.ts === 'number' && tel.ts > 1000000000) ? tel.ts * 1000 : Date.now();\n    if (typeof tel.temp === 'number' && !Number.isNaN(tel.temp)) {\n        tempHumMsgs.push({ topic: 'Temperatura (C)', payload: { x: tsMs, y: Number(tel.temp.toFixed(1)) } });\n    }\n    if (typeof tel.hum === 'number' && !Number.isNaN(tel.hum)) {\n        tempHumMsgs.push({ topic: 'Umidita (%)', payload: { x: tsMs, y: Number(tel.hum.toFixed(1)) } });\n    }\n    if (typeof tel.lux === 'number' && !Number.isNaN(tel.lux)) {\n        luxMsg = { topic: 'Luminosità (Lux)', payload: { x: tsMs, y: Number(tel.lux.toFixed(1)) } };\n    }\n}\n\nconst remS = Number(tel.zen_rem_s) || 0;\nconst mm = String(Math.floor(remS / 60)).padStart(2, '0');\nconst ss = String(remS % 60).padStart(2, '0');\nconst doorMismatch = tel.door_cmd === 'closed' && tel.door_phys_closed === false;\n\nconst cardMsg = {\n    payload: {\n        online: lwt === 'online',\n        last_seen: lastSeen || '--:--:--',\n        temp: typeof tel.temp === 'number' ? tel.temp.toFixed(1) : '--',\n        hum: typeof tel.hum === 'number' ? tel.hum.toFixed(1) : '--',\n        lux: typeof tel.lux === 'number' ? tel.lux.toFixed(1) : '--',\n        night_mode: Boolean(tel.night_mode),\n        zen_state: tel.zen_state || 'IDLE',\n        zen_rem_fmt: `${mm}:${ss}`,\n        door_phys_closed: tel.door_phys_closed,\n        door_mismatch: doorMismatch,\n        ir_phone: Boolean(tel.ir_phone),\n        alarm_active_count: Number(tel.alarm_active_count) || 0,\n        alarm_ringing: Boolean(tel.alarm_ringing),\n        sleep_locked: Boolean(tel.sleep_locked),\n        clock_logical: tel.clock_logical || '--:--',\n        clock_mech: tel.clock_mech || '--:--',\n        ssid: tel.ssid || 'Non connesso',\n        rssi: tel.rssi !== undefined && tel.rssi !== null ? tel.rssi : '--'\n    }\n};\n\nreturn [cardMsg, tempHumMsgs.length ? tempHumMsgs : null, luxMsg];",
     "outputs": 3,
     "noerr": 0,
     "x": 490,
@@ -441,8 +441,8 @@
     "order": 2,
     "width": 6,
     "height": 4,
-    "name": "Grafico Luminosita Lux",
-    "label": "Luminosita Ambientale (Lux)",
+    "name": "Grafico Luminosità Lux",
+    "label": "Luminosità Ambientale (Lux)",
     "chartType": "line",
     "category": "topic",
     "categoryType": "msg",
@@ -1170,7 +1170,7 @@
     "width": 6,
     "height": 1,
     "name": "Soglia Notte Lux (10-50)",
-    "label": "Luminosita Notte (10-50 lux)",
+    "label": "Luminosità Notte (10-50 lux)",
     "min": 10,
     "max": 50,
     "step": 1,
@@ -1546,11 +1546,78 @@
     "className": "zd-btn-primary"
   },
   {
-    "id": "ui_btn_soft_reset",
+    "id": "ui_btn_sys_sync_now",
     "type": "ui-button",
     "z": "tab_zendock",
     "group": "grp_sys_system",
     "order": 1,
+    "width": 6,
+    "height": 1,
+    "name": "Sync Statistiche (Sistema)",
+    "label": "Sync Statistiche",
+    "payload": "{\"cmd\":\"sync_now\"}",
+    "payloadType": "json",
+    "icon": "sync",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 170,
+    "y": 2125,
+    "wires": [
+      [
+        "fn_cmd_notify"
+      ]
+    ],
+    "className": "zd-btn-outline"
+  },
+  {
+    "id": "ui_btn_cfg_reset",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_sys_system",
+    "order": 2,
+    "width": 6,
+    "height": 1,
+    "name": "Ripristina Taratura Default",
+    "label": "Ripristina Taratura Default",
+    "payload": "reset_defaults",
+    "payloadType": "str",
+    "icon": "restore",
+    "iconPosition": "left",
+    "enableClick": true,
+    "x": 170,
+    "y": 2180,
+    "wires": [
+      [
+        "fn_config_reset_defaults"
+      ]
+    ],
+    "className": "zd-btn-warn"
+  },
+  {
+    "id": "fn_config_reset_defaults",
+    "type": "function",
+    "z": "tab_zendock",
+    "name": "Invia default su zendock/config/set",
+    "func": "const defaults = {\n    lux_night_threshold: 15,\n    lux_hysteresis: 5,\n    hand_distance_cm: 10,\n    oled_sleep_sec: 60,\n    shake_threshold_g: 0.8,\n    buzzer_freq_hz: 880,\n    buzzer_melody: 'classic'\n};\n\nconst ranges = {\n    lux_night_threshold: [10, 50, false],\n    hand_distance_cm: [5, 20, false],\n    buzzer_freq_hz: [600, 2400, true],\n    oled_sleep_sec: [60, 300, true],\n    lux_hysteresis: [1, 15, false],\n    shake_threshold_g: [0.3, 2.0, false]\n};\nconst allowedMelodies = ['classic', 'chime', 'arpeggio', 'urgent', 'zen'];\n\nconst patch = {};\nconst missing = [];\nfor (const [key, raw] of Object.entries(defaults)) {\n    if (raw === null || raw === undefined || raw === '') {\n        missing.push(key);\n        continue;\n    }\n    if (ranges[key]) {\n        const [lo, hi, isInt] = ranges[key];\n        const n = Number(raw);\n        if (Number.isNaN(n)) continue;\n        const clamped = Math.max(lo, Math.min(hi, n));\n        patch[key] = isInt ? Math.round(clamped) : Number(clamped.toFixed(2));\n    } else if (key === 'buzzer_melody') {\n        const m = String(raw).trim().toLowerCase();\n        if (allowedMelodies.includes(m)) patch[key] = m;\n    }\n}\n\nconst count = Object.keys(patch).length;\nif (!count) return [null, null];\nconst note = missing.length ? ` (esclusi: ${missing.join(', ')})` : '';\nreturn [\n    { payload: patch },\n    { payload: `Taratura default inviata (${count} parametri)${note}` }\n];",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 490,
+    "y": 2180,
+    "wires": [
+      [
+        "mqtt_out_config_set"
+      ],
+      [
+        "ui_notify"
+      ]
+    ]
+  },
+  {
+    "id": "ui_btn_soft_reset",
+    "type": "ui-button",
+    "z": "tab_zendock",
+    "group": "grp_sys_system",
+    "order": 3,
     "width": 6,
     "height": 1,
     "name": "Soft Reset ESP32",
